@@ -1,0 +1,10 @@
+**
+!cmd
+!internal
+!go.mod
+!go.sum
+!web
+web/node_modules
+web/dist/*
+!web/dist/README
+web/test-results
