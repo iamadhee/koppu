@@ -4,7 +4,14 @@ Koppu is a fast file browser for your own server. Use it on a phone or a desktop
 
 The name is the Tamil word for "file" (கோப்பு).
 
-**Status:** version 0.1, for tests. Do not make it available on the internet yet.
+**Status:** version 0.1, a preview. Do not make it available on the internet yet. Use it in your home network or through a VPN.
+
+![Koppu on a desktop: folders, a video and a photo as tiles](docs/images/desktop.webp)
+
+<p>
+<img src="docs/images/phone-list.webp" width="270" alt="Koppu on a phone: a list of folders and files">
+<img src="docs/images/phone-photos.webp" width="270" alt="Koppu on a phone: photos in the dark theme">
+</p>
 
 ## What it does
 
@@ -41,18 +48,43 @@ Koppu must have HTTPS for the app on the home screen and for long uploads on a p
 | `KOPPU_FOLDERS` | `Name=/path`, with commas between folders. Add `:ro` for read-only. | Docker: `Files=/files` |
 | `KOPPU_DATA` | Directory for users, sessions and thumbnails | Docker: `/data` |
 | `KOPPU_LISTEN` | Address and port | `:8080` |
-| `KOPPU_AUTH` | `password`, or `none` to turn the login off | `password` |
+| `KOPPU_AUTH` | `password`, or `none` to turn the login off. Read [Security](SECURITY.md) first. | `password` |
+| `KOPPU_CONFIG` | Path of a configuration file | `koppu.yaml`, if it exists |
 
 Add more users with the command line:
 
     docker compose exec koppu /koppu user add NAME Files=rw Photos=r
 
-## Develop
+### Behind a proxy
 
-    make lint test e2e
+Behind a proxy such as Caddy, tell Koppu the address of the proxy. If not, all users have the same address, and the limit for login attempts applies to all of them together. Use a configuration file for this:
 
-- [Specification](docs/spec.md)
+```yaml
+folders:
+  - name: Files
+    path: /files
+  - name: Photos
+    path: /photos
+    read_only: true
+trash_days: 30
+auth:
+  proxy:
+    trusted: ["172.16.0.0/12"] # The address or the network of the proxy.
+```
+
+## Not in this version
+
+- WebDAV and share links
+- A page to manage users (use the command line)
+- Conversion of video formats that the browser cannot play
+
+The [specification](docs/spec.md) shows the plan.
+
+## Help
+
+- [Contribute](CONTRIBUTING.md)
+- [Report a security problem](SECURITY.md)
 
 ## License
 
-AGPL-3.0. The font Anek has the [Open Font License](web/src/fonts/OFL.txt).
+[AGPL-3.0](LICENSE). Koppu includes [packages with other licenses](web/public/licenses.txt).
