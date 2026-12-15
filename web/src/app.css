@@ -140,7 +140,7 @@ span.thumb:not(.folder){color:var(--k);background:color-mix(in srgb,var(--k) 13%
 .find .res p{padding:8px 12px;color:var(--soft)}
 kbd{font:inherit;font-size:13px;font-weight:600;color:var(--soft);border:1px solid var(--line);border-radius:6px;padding:0 6px;line-height:20px}
 
-.view{outline:none;position:fixed;inset:0;z-index:50;background:#07110d;color:#eef5f1;display:grid;grid-template-rows:auto 1fr auto}
+.view{outline:none;position:fixed;inset:0;z-index:50;background:#07110d;color:#eef5f1;display:grid;grid-template-rows:auto 1fr auto;grid-template-columns:minmax(0,1fr)}
 .view:not(.paper){--palm:#7fd1b0;--soft:#a9bfb4}
 .view .bar{display:flex;align-items:center;gap:4px;padding:calc(6px + env(safe-area-inset-top)) 6px 6px}
 .view .bar b{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

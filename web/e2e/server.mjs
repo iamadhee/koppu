@@ -19,6 +19,9 @@ writeFileSync(join(f, 'Documents', 'main.go'), 'package main\n\nimport "fmt"\n\n
 writeFileSync(join(f, 'Documents', 'big.log'), Array.from({ length: 60000 }, (_, i) => `line ${i} of a long log file`).join('\n'));
 writeFileSync(join(f, 'evil.html'), '<script>window.parent.hacked=1;document.title="bad"</script>');
 cpSync(join(import.meta.dirname, 'sample.pdf'), join(f, 'Documents', 'Report.pdf'));
+// A long name without spaces is the most difficult case for the layout.
+mkdirSync(join(f, 'Long'));
+for (const [from, ext] of [['Documents/Report.pdf', 'pdf'], ['Documents/main.go', 'go'], ['Documents/Balcony garden.md', 'md'], ['Movies/old.avi', 'avi'], ['Movies/old.avi', 'xyz'], ['Photos/IMG_4201.jpg', 'jpg']]) if (auth === 'none') cpSync(join(f, from), join(f, 'Long', 'Some.Movie.2024.2160p.4K.WEB.x265.10bit.AAC5.1-[GROUP.NAME-OTHER].' + ext));
 for (let i = 0; i < (auth === 'none' ? 10000 : 1); i++) writeFileSync(join(f, 'Many', `File ${i}.txt`), '');
 writeFileSync(join(f, 'A very long file name that does not fit on the screen of a phone, version 12 final.txt'), 'x');
 const env = { ...process.env, KOPPU_LISTEN: '127.0.0.1:' + port, KOPPU_DATA: join(d, 'data'), KOPPU_AUTH: auth, KOPPU_FOLDERS: auth === 'none' ? `Files=${f}` : `Files=${f},Private=${join(d, 'private')}` };

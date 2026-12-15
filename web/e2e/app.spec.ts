@@ -179,3 +179,34 @@ test('a change by a different program appears', async ({ page, request }) => {
   await request.post('/api/mkdir', { data: { path: '/Files/Empty/' + n } });
   await expect(row(page, n)).toBeVisible();
 });
+
+for (const ext of ['pdf', 'go', 'md', 'avi', 'xyz', 'jpg'])
+  test(`a long name fits on the screen: ${ext}`, async ({ page }) => {
+    const n = `Some.Movie.2024.2160p.4K.WEB.x265.10bit.AAC5.1-[GROUP.NAME-OTHER].${ext}`;
+    await page.goto('/Files/Long?open=' + encodeURIComponent(n));
+    await expect(page.locator('.view .bar')).toBeVisible();
+    await page.waitForTimeout(300);
+    const down = (await page.locator('.view .bar').getByRole('link', { name: 'Download' }).boundingBox())!;
+    expect(down.x + down.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(await page.evaluate(() => [...document.querySelectorAll('.view > *, .say')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.className))).toEqual([]);
+    // Also in the list, the menu and the toast.
+    await page.goto('/Files/Long');
+    await expect(page.locator('.row, .tile').first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+test('the phone keeps the screen on during an upload', async ({ page, browserName }, info) => {
+  test.skip(browserName !== 'chromium', 'One browser is sufficient.');
+  await page.addInitScript(() => {
+    const w = window as unknown as { locks: string[] };
+    w.locks = [];
+    navigator.wakeLock.request = async () => { w.locks.push('on'); return Object.assign(new EventTarget(), { release: async () => { w.locks.push('off'); } }) as unknown as WakeLockSentinel; };
+  });
+  const f = info.outputPath('lock.bin');
+  writeFileSync(f, randomBytes(5e6));
+  await page.goto('/Files/Work');
+  await page.locator('[aria-label="Add"], .btn.primary.desk').locator('visible=true').first().click();
+  const [c] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Upload files' }).click()]);
+  await c.setFiles(f);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { locks: string[] }).locks.join())).toBe('on,off');
+});
