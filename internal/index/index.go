@@ -44,12 +44,13 @@ type Index struct {
 
 	scans    atomic.Int64
 	scanning atomic.Bool
-	sem   chan struct{}
-	onDir func(store.Loc) // called for each directory that the scan finds
+	sem      chan struct{}
+	touched  chan store.Loc
+	onDir    func(store.Loc) // called for each directory that the scan finds
 }
 
 func New(st *store.Store) *Index {
-	ix := &Index{st: st, sem: make(chan struct{}, max(4, runtime.NumCPU()))}
+	ix := &Index{st: st, sem: make(chan struct{}, max(4, runtime.NumCPU())), touched: make(chan store.Loc, 256)}
 	ix.reset()
 	return ix
 }

@@ -175,6 +175,8 @@ func Clean(err error) error {
 		return ErrNotFound
 	case errors.Is(err, fs.ErrExist):
 		return ErrExists
+	case strings.HasSuffix(err.Error(), "path escapes from parent"): // os does not export this error.
+		return ErrNotFound
 	}
 	var pe *fs.PathError
 	if errors.As(err, &pe) {

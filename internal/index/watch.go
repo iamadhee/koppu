@@ -3,6 +3,7 @@ package index
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"path/filepath"
 	"runtime"
@@ -17,30 +18,36 @@ import (
 // Run makes the index and then follows the changes on the disk. It calls changed
 // for each directory that other programs change.
 func (ix *Index) Run(ctx context.Context, changed func(store.Loc)) {
-	var w *fsnotify.Watcher
+	var events chan fsnotify.Event
+	var errs chan error
 	// Only Linux can watch many directories at a low cost.
 	if runtime.GOOS == "linux" {
-		var err error
-		if w, err = fsnotify.NewBufferedWatcher(4096); err != nil {
-			slog.Warn("cannot watch for changes", "error", err)
+		w, err := fsnotify.NewBufferedWatcher(4096)
+		if err != nil {
+			slog.Warn("cannot watch for changes; a full scan runs each hour", "error", err)
+			go ix.rescan(ctx, time.Hour)
+		} else {
+			defer w.Close()
+			events, errs = w.Events, w.Errors
+			var full sync.Once
+			ix.onDir = func(l store.Loc) {
+				if err := w.Add(filepath.Join(l.Path, l.Rel)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					full.Do(func() {
+						slog.Warn("cannot watch all directories; a full scan runs each hour. Increase fs.inotify.max_user_watches to correct this", "error", err)
+						go ix.rescan(ctx, time.Hour)
+					})
+				}
+			}
 		}
-	}
-	if w == nil {
-		ix.Scan(ctx)
-		ix.rescan(ctx, time.Hour)
-		return
-	}
-	defer w.Close()
-	var full sync.Once
-	ix.onDir = func(l store.Loc) {
-		if err := w.Add(filepath.Join(l.Path, l.Rel)); err != nil && !errors.Is(err, store.ErrNotFound) {
-			full.Do(func() {
-				slog.Warn("cannot watch all directories; a full scan runs each hour. Increase fs.inotify.max_user_watches to correct this", "error", err)
-				go ix.rescan(ctx, time.Hour)
-			})
-		}
+	} else {
+		go ix.rescan(ctx, time.Hour)
 	}
 	dirty := map[string]time.Time{}
+	mark := func(d string) {
+		if _, ok := dirty[d]; !ok {
+			dirty[d] = time.Now().Add(200 * time.Millisecond)
+		}
+	}
 	go ix.Scan(ctx)
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
@@ -49,18 +56,13 @@ func (ix *Index) Run(ctx context.Context, changed func(store.Loc)) {
 		select {
 		case <-ctx.Done():
 			return
-		case e, ok := <-w.Events:
-			if !ok {
-				return
+		case l := <-ix.touched:
+			mark(filepath.Join(l.Path, l.Rel))
+		case e := <-events:
+			if e.Op != fsnotify.Chmod && !strings.HasPrefix(filepath.Base(e.Name), store.Private) {
+				mark(filepath.Dir(e.Name))
 			}
-			if e.Op == fsnotify.Chmod || strings.HasPrefix(filepath.Base(e.Name), store.Private) {
-				continue
-			}
-			d := filepath.Dir(e.Name)
-			if _, ok := dirty[d]; !ok {
-				dirty[d] = time.Now().Add(200 * time.Millisecond)
-			}
-		case err := <-w.Errors:
+		case err := <-errs:
 			slog.Warn("some changes were lost; the index is made again", "error", err)
 			go ix.Scan(ctx)
 		case now := <-tick.C:
@@ -81,6 +83,15 @@ func (ix *Index) Run(ctx context.Context, changed func(store.Loc)) {
 			// A large directory that changes all the time must not use all of the processor.
 			rest = time.Now().Add(min(5*time.Second, 10*time.Since(now)))
 		}
+	}
+}
+
+// Touch tells the index that a directory changed. Many changes in a short time
+// cause only one refresh.
+func (ix *Index) Touch(l store.Loc) {
+	select {
+	case ix.touched <- l:
+	case <-time.After(time.Second):
 	}
 }
 

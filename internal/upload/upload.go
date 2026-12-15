@@ -34,6 +34,7 @@ const maxAge = 7 * 24 * time.Hour
 var (
 	ErrHash  = errors.New("the part was damaged in transit")
 	ErrPart  = errors.New("this part is not valid")
+	ErrBusy  = errors.New("this part arrives on a different connection")
 	ErrOpen  = errors.New("some parts are missing")
 	ErrSpace = errors.New("the disk does not have sufficient space")
 )
@@ -228,9 +229,9 @@ func (u *Upload) Write(n int, body io.Reader, sum uint64) error {
 		u.mu.Unlock()
 		return nil
 	}
-	if u.busy[n] { // The same part arrives on an old connection that is not closed yet.
+	if u.busy[n] { // An old connection is not closed yet.
 		u.mu.Unlock()
-		return ErrPart
+		return ErrBusy
 	}
 	u.busy[n] = true
 	u.inUse++

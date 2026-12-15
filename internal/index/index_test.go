@@ -126,6 +126,24 @@ func TestWatch(t *testing.T) {
 	}
 }
 
+func TestTouch(t *testing.T) {
+	ix, s, d := setup(t, "a/1.txt")
+	ch := make(chan string, 10)
+	go ix.Run(t.Context(), func(l store.Loc) { ch <- l.Virtual() })
+	write(t, d, "a/2.txt")
+	for range 20 {
+		ix.Touch(mustLoc(s, "/F/a"))
+	}
+	select {
+	case p := <-ch:
+		if p != "/F/a" || len(find(ix, "2.txt")) != 1 {
+			t.Error(p)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no refresh")
+	}
+}
+
 // big makes an index of n files without a disk.
 func big(n int) *Index {
 	ix := &Index{n: make([]node, 1), roots: map[*store.Folder]uint32{}}

@@ -1,0 +1,112 @@
+package auth
+
+import (
+	"errors"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func open(t *testing.T) (*DB, string) {
+	dir := t.TempDir()
+	d, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.AddFirst("Owner", "correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	return d, dir
+}
+
+func TestLoginAndSession(t *testing.T) {
+	d, dir := open(t)
+	if d.AddFirst("second", "correct horse") == nil {
+		t.Error("a second first owner")
+	}
+	if _, _, err := d.Login("owner", "wrong horse", "1"); !errors.Is(err, ErrLogin) {
+		t.Error(err)
+	}
+	if _, _, err := d.Login("nobody", "correct horse", "1"); !errors.Is(err, ErrLogin) {
+		t.Error(err)
+	}
+	tok, u, err := d.Login("owner", "correct horse", "1")
+	if err != nil || u.Name != "Owner" {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"users.json", "sessions.json"} {
+		b, _ := os.ReadFile(dir + "/" + f)
+		st, _ := os.Stat(dir + "/" + f)
+		if strings.Contains(string(b), tok) || strings.Contains(string(b), "correct horse") || st.Mode().Perm() != 0o600 {
+			t.Error(f, "shows a secret")
+		}
+	}
+	d2, _ := Open(dir) // after a restart
+	if d2.Session(tok) == nil || d2.Session("x") != nil || d2.Session("") != nil {
+		t.Error("the session is wrong after a restart")
+	}
+	d2.Logout(tok)
+	if d2.Session(tok) != nil {
+		t.Error("the session continues after the logout")
+	}
+}
+
+func TestPasswordChangeEndsSessions(t *testing.T) {
+	d, _ := open(t)
+	tok, _, _ := d.Login("owner", "correct horse", "1")
+	if err := d.SetPassword("owner", "short"); !errors.Is(err, ErrShort) {
+		t.Error(err)
+	}
+	if err := d.SetPassword("owner", "new password"); err != nil {
+		t.Fatal(err)
+	}
+	if d.Session(tok) != nil {
+		t.Error("the old session continues")
+	}
+}
+
+func TestAttemptLimit(t *testing.T) {
+	d, _ := open(t)
+	var slow atomic.Int32
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() {
+			if _, _, err := d.Login("owner", "bad password", "9"); errors.Is(err, ErrSlow) {
+				slow.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if slow.Load() != 12 {
+		t.Error("refused:", slow.Load())
+	}
+}
+
+func TestGrants(t *testing.T) {
+	d, dir := open(t)
+	if err := d.Add("guest", "guest pass", false, map[string]string{"A": "r", "B": "rw"}); err != nil {
+		t.Fatal(err)
+	}
+	g := d.Find("guest")
+	if !g.CanRead("A") || g.CanWrite("A") || !g.CanWrite("B") || g.CanRead("C") || !d.Find("owner").CanWrite("C") {
+		t.Error("the access is wrong")
+	}
+	// A command in a different process changes the file.
+	time.Sleep(10 * time.Millisecond)
+	d2, _ := Open(dir)
+	if err := d2.Remove("guest"); err != nil {
+		t.Fatal(err)
+	}
+	d.checked = time.Time{}
+	if d.Find("guest") != nil {
+		t.Error("the removed user still has access")
+	}
+	for _, n := range []string{"", "../x", "a b", strings.Repeat("a", 40)} {
+		if err := d.Add(n, "long password", false, nil); !errors.Is(err, ErrName) {
+			t.Errorf("%q: %v", n, err)
+		}
+	}
+}
