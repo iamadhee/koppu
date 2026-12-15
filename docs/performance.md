@@ -11,10 +11,13 @@ Measured on 16 December 2026 with version 0.1.
 |---|---|
 | First page: less than 100 KB of JavaScript | 41.5 KB |
 | Open a folder with 10,000 files: less than 100 ms | 20 ms on the server, 35 ms through Wi-Fi |
-| Search in 1 million names: less than 50 ms | 0.2 to 2.3 ms (on the Mac) |
+| Smooth scroll with 100,000 files | 60 frames per second, 29 rows in the page |
+| Search in 1 million names: less than 50 ms | 0.8 to 3.4 ms |
 | Download: 95% of the network speed or more | 102% (11.8 MB/s, plain TCP 11.5 MB/s) |
 | Upload: 95% of the network speed or more | 99% (14.9 MB/s, plain TCP 15.1 MB/s) |
 | Memory without load: less than 50 MB | 10 MB with 10,000 files, 42 MB immediately after a 1 GB upload |
+
+A real Chrome on the server uploaded a 7.6 GB film at 424 MB/s, without a network.
 
 Wi-Fi speed changes all the time, so a difference of some percent has no meaning.
 
