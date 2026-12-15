@@ -7,7 +7,8 @@ let problems: string[] = [];
 test.beforeEach(async ({ page }) => {
   problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/404|415|net::ERR|Failed to load resource/.test(m.text())) problems.push(m.text()); });
+  // Safari does not know "interactive-widget" and ignores it. Its Linux version calls this an error.
+  page.on('console', (m) => { if (m.type() === 'error' && !/404|415|net::ERR|Failed to load resource|"interactive-widget" not recognized/.test(m.text())) problems.push(m.text()); });
 });
 test.afterEach(() => expect(problems).toEqual([]));
 
