@@ -20,6 +20,7 @@
     <button aria-label="Download" onclick={() => app.download(names())}><Icon n="down" /><span>Download</span></button>
     {#if app.write}
       <button aria-label="Move" onclick={() => (app.menu = { is: 'move', copy: false, names: names() })}><Icon n="move" /><span>Move</span></button>
+      {#if app.wide}<button aria-label="Copy" onclick={() => (app.menu = { is: 'move', copy: true, names: names() })}><Icon n="copy" /><span>Copy</span></button>{/if}
       {#if n === 1 && app.wide}<button aria-label="Rename" onclick={() => (app.menu = { is: 'rename', item: app.chosen[0]! })}><Icon n="pen" /><span>Rename</span></button>{/if}
       <button aria-label="Delete" onclick={() => app.remove(names())}><Icon n="trash" /><span>Delete</span></button>
     {:else}
