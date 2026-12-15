@@ -59,7 +59,7 @@ func (ix *Index) Run(ctx context.Context, changed func(store.Loc)) {
 		case l := <-ix.touched:
 			mark(filepath.Join(l.Path, l.Rel))
 		case e := <-events:
-			if e.Op != fsnotify.Chmod && !strings.HasPrefix(filepath.Base(e.Name), store.Private) {
+			if e.Op != fsnotify.Chmod && !store.IsPrivate(filepath.Base(e.Name)) {
 				mark(filepath.Dir(e.Name))
 			}
 		case err := <-errs:

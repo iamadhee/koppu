@@ -330,6 +330,11 @@ func (f *Folder) trashed(id string) (t Trashed, err error) {
 	if err = json.Unmarshal(b, &t); err != nil {
 		return t, err
 	}
+	// Other programs can change this file, so do not trust the place that it names.
+	t.ID = f.Name + "/" + id
+	if from := path.Clean(t.From); !ValidName(t.Name) || from != "/"+f.Name && !strings.HasPrefix(from, "/"+f.Name+"/") {
+		return t, ErrBadPath
+	}
 	if _, err = f.Root.Lstat(path.Join(trashDir, id, "item")); err != nil {
 		return t, Clean(err)
 	}

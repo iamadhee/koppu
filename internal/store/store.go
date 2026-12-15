@@ -20,6 +20,12 @@ import (
 // Koppu never lists them, and a request cannot name them.
 const Private = ".koppu-"
 
+// IsPrivate reports if Koppu made this name. Some disks ignore case, so ".KOPPU-trash"
+// can open the same directory as ".koppu-trash".
+func IsPrivate(n string) bool {
+	return strings.HasPrefix(n, ".") && strings.HasPrefix(strings.ToLower(n), Private)
+}
+
 var (
 	ErrNotFound = errors.New("not found")
 	ErrReadOnly = errors.New("this folder is read-only")
@@ -74,7 +80,7 @@ func (s *Store) Resolve(v string) (Loc, error) {
 		return Loc{}, ErrBadPath
 	}
 	for seg := range strings.SplitSeq(v, "/") {
-		if seg == ".." || strings.HasPrefix(seg, Private) {
+		if seg == ".." || IsPrivate(seg) {
 			return Loc{}, ErrBadPath
 		}
 	}
@@ -102,7 +108,7 @@ func (l Loc) Join(name string) Loc {
 // ValidName reports if a user can give this name to a file.
 func ValidName(n string) bool {
 	return n != "" && n != "." && n != ".." && len(n) <= 255 &&
-		!strings.ContainsAny(n, "/\x00") && !strings.HasPrefix(n, Private)
+		!strings.ContainsAny(n, "/\x00") && !IsPrivate(n)
 }
 
 // Open opens a regular file. It refuses pipes and devices, because they can block.
@@ -160,7 +166,7 @@ func (l Loc) ReadDir() ([]Entry, error) {
 func (l Loc) entries(dir *os.Root, list []string) []Entry {
 	out := make([]Entry, 0, len(list))
 	for _, n := range list {
-		if strings.HasPrefix(n, Private) {
+		if IsPrivate(n) {
 			continue
 		}
 		st, err := dir.Lstat(n)

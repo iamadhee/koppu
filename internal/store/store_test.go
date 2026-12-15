@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -210,5 +211,42 @@ func TestReadDirMany(t *testing.T) {
 	}
 	if len(seen) != 2345 {
 		t.Error("some items appear two times")
+	}
+}
+
+// Some disks ignore case.
+func TestPrivateNamesInCapitalLetters(t *testing.T) {
+	s, _ := setup(t)
+	for _, n := range []string{".koppu-trash", ".KOPPU-trash", ".Koppu-x", ".\u212aoppu-trash"} {
+		if _, err := s.Resolve("/" + s.Folders[0].Name + "/" + n + "/a"); !errors.Is(err, ErrBadPath) || ValidName(n) {
+			t.Error(n, err)
+		}
+	}
+	if !ValidName(".koppu") || !ValidName("koppu-a") {
+		t.Error("a normal name is refused")
+	}
+}
+
+// Another program can change the information file in the trash.
+func TestTrashStaysInItsFolder(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	s, err := New([]Folder{{Name: "A", Path: a, Write: true}, {Name: "AB", Path: b, Write: true}})
+	must(t, err)
+	must(t, os.WriteFile(a+"/x.txt", []byte("x"), 0o644))
+	tr, err := loc(t, s, "/A/x.txt").Trash("guest", 1)
+	must(t, err)
+	info := a + "/" + trashDir + "/" + strings.TrimPrefix(tr.ID, "A/") + "/info.json"
+	for _, v := range []string{`{"name":"x","from":"/AB"}`, `{"name":"x","from":"/A/../AB"}`, `{"name":"../x","from":"/A"}`, `{"name":"x"}`} {
+		must(t, os.WriteFile(info, []byte(v), 0o600))
+		if _, err := s.Restore(tr.ID); !errors.Is(err, ErrBadPath) {
+			t.Error(v, err)
+		}
+	}
+	must(t, os.WriteFile(info, []byte(`{"id":"AB/other","name":"x.txt","from":"/A/new"}`), 0o600))
+	if l := s.Folders[0].ListTrash(); len(l) != 1 || l[0].ID != tr.ID {
+		t.Error("the ID comes from the file", l)
+	}
+	if to, err := s.Restore(tr.ID); err != nil || read(t, a+"/new/x.txt") != "x" {
+		t.Error(to, err)
 	}
 }
