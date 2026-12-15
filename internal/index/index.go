@@ -410,17 +410,21 @@ next:
 			continue
 		}
 		name := ix.names[nd.off : nd.off+uint32(nd.nlen)]
-		for _, x := range words[1:] {
-			if !bytes.Contains(name, []byte(x)) {
-				continue next
-			}
-		}
 		// Best: the name starts with the word. Then: a word in the name starts with it.
 		s := int32(-bits.Len8(nd.nlen))
 		if at == 0 {
 			s += 40
-		} else if c := name[at-1]; c < 128 && !('a' <= c && c <= 'z') && !('0' <= c && c <= '9') {
+		} else if starts(name, at) {
 			s += 20
+		}
+		for _, x := range words[1:] {
+			i := bytes.Index(name, []byte(x))
+			if i < 0 {
+				continue next
+			}
+			if starts(name, i) {
+				s += 10
+			}
 		}
 		if len(w) == int(nd.nlen) {
 			s += 40
@@ -431,6 +435,15 @@ next:
 		out = append(out, scored{uint32(id), s})
 	}
 	return out
+}
+
+// starts tells if a word of the name starts at this position.
+func starts(name []byte, at int) bool {
+	if at == 0 {
+		return true
+	}
+	c := name[at-1]
+	return c < 128 && !('a' <= c && c <= 'z') && !('0' <= c && c <= '9')
 }
 
 func lowerASCII(s string) string {

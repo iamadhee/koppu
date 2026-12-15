@@ -58,6 +58,11 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+func TestSearchOrder(t *testing.T) {
+	ix, _, _ := setup(t, "File 1099.txt", "File 99.txt", "File 990.txt")
+	want(t, find(ix, "file 99"), "/F/File 99.txt", "/F/File 990.txt", "/F/File 1099.txt")
+}
+
 func TestRefresh(t *testing.T) {
 	ix, s, d := setup(t, "a/1.txt", "a/b/2.txt", "c.txt")
 	root, _ := s.Resolve("/F")

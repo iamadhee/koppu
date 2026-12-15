@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -188,4 +189,26 @@ func TestClaimGivesEachRequestItsOwnName(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestReadDirMany(t *testing.T) {
+	d := t.TempDir()
+	for i := range 2345 {
+		os.WriteFile(filepath.Join(d, strconv.Itoa(i)), []byte("x"), 0o644)
+	}
+	s, err := New([]Folder{{Name: "M", Path: d}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := loc(t, s, "/M").ReadDir()
+	if err != nil || len(list) != 2345 {
+		t.Fatal(len(list), err)
+	}
+	seen := map[string]bool{}
+	for _, e := range list {
+		seen[e.Name] = true
+	}
+	if len(seen) != 2345 {
+		t.Error("some items appear two times")
+	}
 }

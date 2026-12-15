@@ -10,7 +10,10 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"runtime"
+	"slices"
 	"strings"
+	"sync"
 )
 
 // Private is the prefix of the files that Koppu makes in a folder.
@@ -128,22 +131,39 @@ type Entry struct {
 
 // ReadDir lists a directory from the disk. The order is not specified.
 func (l Loc) ReadDir() ([]Entry, error) {
-	d, err := l.Root.Open(l.Rel)
+	dir, err := l.Root.OpenRoot(l.Rel)
+	if err != nil {
+		return nil, Clean(err)
+	}
+	defer dir.Close()
+	d, err := dir.Open(".")
 	if err != nil {
 		return nil, Clean(err)
 	}
 	defer d.Close()
-	list, err := d.ReadDir(-1)
+	// Get only the names here: d.ReadDir also gets the details, but one after the other.
+	list, err := d.Readdirnames(-1)
 	if err != nil && len(list) == 0 {
 		return nil, Clean(err)
 	}
+	// Each item needs a system call for its size and time. Many at the same time are faster.
+	parts := min(runtime.NumCPU(), 1+len(list)/500)
+	res := make([][]Entry, parts)
+	var wg sync.WaitGroup
+	for p := range parts {
+		wg.Go(func() { res[p] = l.entries(dir, list[len(list)*p/parts:len(list)*(p+1)/parts]) })
+	}
+	wg.Wait()
+	return slices.Concat(res...), nil
+}
+
+func (l Loc) entries(dir *os.Root, list []string) []Entry {
 	out := make([]Entry, 0, len(list))
-	for _, e := range list {
-		n := e.Name()
+	for _, n := range list {
 		if strings.HasPrefix(n, Private) {
 			continue
 		}
-		st, err := e.Info()
+		st, err := dir.Lstat(n)
 		if err != nil {
 			continue // The file went away after the directory was read.
 		}
@@ -163,7 +183,7 @@ func (l Loc) ReadDir() ([]Entry, error) {
 		}
 		out = append(out, en)
 	}
-	return out, nil
+	return out
 }
 
 // Clean changes a system error into an error that has no server path in it.
