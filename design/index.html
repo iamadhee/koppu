@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Koppu design prototype</title>
+<link rel="stylesheet" href="koppu.css">
+</head>
+<body>
+<aside class="rail" aria-label="Places">
+  <a class="brand" href="#/" aria-label="Koppu, home"><span lang="ta">கோப்பு</span></a>
+  <nav id="places"></nav>
+  <div class="disk" id="disk"></div>
+</aside>
+
+<main id="main">
+  <header class="head">
+    <div class="crumbs" id="crumbs"></div>
+    <div class="titleline">
+      <h1 id="title"></h1>
+      <div class="tools">
+        <button class="ib" id="viewBtn"></button>
+        <button class="ib" id="themeBtn"></button>
+        <button class="btn primary desk" data-add></button>
+      </div>
+    </div>
+    <p class="sum" id="sum"></p>
+  </header>
+  <div class="colhead desk" id="colhead"></div>
+  <div id="list" role="grid" aria-multiselectable="true" tabindex="0"></div>
+</main>
+
+<aside class="peek" id="peek" aria-label="Preview"></aside>
+
+<svg id="cord" aria-hidden="true"><path class="edge"/><path class="line"/></svg>
+
+<div class="dock" id="dock"></div>
+<div id="toast" role="status"></div>
+<div id="layer"></div>
+<div class="drop" id="drop"><p></p></div>
+<script src="koppu.js"></script>
+</body>
+</html>

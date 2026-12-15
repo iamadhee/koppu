@@ -6,3 +6,4 @@ dist/
 *.out
 .env
 /tmp/
+design/photos/
