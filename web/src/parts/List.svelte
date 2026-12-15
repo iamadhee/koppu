@@ -20,7 +20,7 @@
   const lines = $derived(Math.ceil(app.items.length / cols));
   const last = $derived(Math.min(lines, to) - 1);
   const shown = $derived(app.items.slice(from * cols, (last + 1) * cols));
-  const ups = $derived(transfers.all.filter((t) => (void transfers.version, t.dir === app.path && t.state !== 'done')).slice(0, 20));
+  const ups = $derived(transfers.all.filter((t) => (void transfers.version, t.dir === app.path && t.state !== 'done')).slice(0, 20).map((t) => ({ ...t }))); // A copy, because Svelte ignores a change inside the same object.
 
   // ---------- which rows are visible ----------
 

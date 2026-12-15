@@ -86,6 +86,7 @@ test('upload with a connection drop', async ({ page, context }, info) => {
   await page.locator('[aria-label="Add"], .btn.primary.desk').locator('visible=true').first().click();
   const [c] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Upload files' }).click()]);
   await c.setFiles(file);
+  await expect(page.locator('.row.up small')).toHaveText(/ of 30 MB|, [1-9]\d?%/);
   await expect(row(page, name)).toBeVisible({ timeout: 25_000 });
   await expect(page.locator('.row.up')).toHaveCount(0);
   const got = await page.request.get(`/raw/Files/Empty/${name}`);

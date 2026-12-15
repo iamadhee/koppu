@@ -12,5 +12,8 @@ export default defineConfig({
     { name: 'phone', use: { viewport: { width: 360, height: 780 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } },
     { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
   ],
-  webServer: { command: 'node e2e/server.mjs', url: 'http://127.0.0.1:8099/healthz', reuseExistingServer: false, timeout: 60_000 },
+  webServer: [
+    { command: 'node e2e/server.mjs', url: 'http://127.0.0.1:8099/healthz', reuseExistingServer: false, timeout: 60_000 },
+    { command: 'node e2e/server.mjs', env: { E2E_PORT: '8098', E2E_AUTH: 'password' }, url: 'http://127.0.0.1:8098/healthz', reuseExistingServer: false },
+  ],
 });

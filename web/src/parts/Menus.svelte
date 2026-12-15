@@ -105,7 +105,7 @@
     {@const t = transfers.total}
     <p>{#if transfers.active}{t.done} of {t.files} complete, {size(transfers.speed)}/s{t.seconds ? ', ' + left(t.seconds) : ''}{:else}{t.done} complete{t.errors ? `, ${t.errors} not uploaded` : ''}{/if}</p>
     <div class="pick">
-      {#each transfers.all.filter((x) => (void transfers.version, x.state !== 'done')).slice(0, 100) as x (x.id)}
+      {#each transfers.all.filter((x) => (void transfers.version, x.state !== 'done')).slice(0, 100).map((x) => ({ ...x })) as x (x.id)}
         <div class="item"><span class="grow"><span>{x.name}</span><small class:err={x.state === 'error'}>{x.state === 'error' ? x.error : x.state === 'offline' ? 'Waits for the connection' : x.sent ? `${size(x.sent)} of ${size(x.size)}` : `Waits, ${size(x.size)}`}</small>
           {#if x.sent && x.state !== 'error'}<span class="bar2"><i style:transform="scaleX({x.sent / x.size})"></i></span>{/if}</span>
           <button class="ib" aria-label="Cancel {x.name}" onclick={() => transfers.cancel(x.id)}><Icon n="x" /></button></div>
