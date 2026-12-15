@@ -210,3 +210,26 @@ test('the phone keeps the screen on during an upload', async ({ page, browserNam
   await c.setFiles(f);
   await expect.poll(() => page.evaluate(() => (window as unknown as { locks: string[] }).locks.join())).toBe('on,off');
 });
+
+test('a new version arrives at the next start, and the page opens without a connection', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Playwright supports service workers only in Chromium.');
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); // This start makes the copy on the device.
+  await expect.poll(() => page.evaluate(async () => !!(await caches.match('/')))).toBe(true);
+  await page.evaluate(async () => {
+    for (const k of await caches.keys()) await (await caches.open(k)).put('/', new Response('<h1>old version</h1>', { headers: { 'Content-Type': 'text/html' } }));
+  });
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+    await expect(page.getByRole('heading', { name: 'Files' })).toBeVisible();
+  }
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('.gate')).toBeVisible(); // The app starts and tells the problem.
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('heading', { name: 'Files' })).toBeVisible();
+  problems = [];
+});
