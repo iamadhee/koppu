@@ -8,6 +8,7 @@
 
   let { menu }: { menu: Menu } = $props();
   let files = $state<HTMLInputElement>(), dir = $state<HTMLInputElement>(), busy = $state(false), error = $state(''), text = $state(''), old = $state('');
+  // `menu` is empty after this call, so use its data before.
   const close = () => (app.menu = undefined);
   const title = $derived(
     { add: 'Add to ' + app.title, item: menu.is === 'item' ? menu.item[0] : '', ladder: 'Go to', rename: 'Rename', folder: 'New folder', move: '', transfers: 'Uploads', account: app.me?.user ?? '', sort: 'Sort by', confirm: menu.is === 'confirm' ? menu.title : '' }[menu.is],
@@ -74,13 +75,13 @@
     {@render item('plus', 'New folder', () => (app.menu = { is: 'folder' }))}
   {:else if menu.is === 'item'}
     {@const n = menu.item[0]}
-    {@render item('down', menu.item[1] ? 'Download as ZIP' : 'Download', () => { close(); app.download([n]); })}
+    {@render item('down', menu.item[1] ? 'Download as ZIP' : 'Download', () => { app.download([n]); close(); })}
     {#if app.write}
       {@render item('pen', 'Rename', () => (app.menu = { is: 'rename', item: menu.item }))}
       {@render item('move', 'Move', () => (app.menu = { is: 'move', copy: false, names: [n] }))}
     {/if}
     {@render item('copy', 'Copy', () => (app.menu = { is: 'move', copy: true, names: [n] }))}
-    {#if app.write}{@render item('trash', 'Delete', () => { close(); void app.remove([n]); })}{/if}
+    {#if app.write}{@render item('trash', 'Delete', () => { void app.remove([n]); close(); })}{/if}
   {:else if menu.is === 'ladder'}
     {#each steps as [n, p] (p)}{@render item('folder', n, () => app.go(p))}{/each}
     {#if app.home === '/'}{#each app.folders.filter((f) => !app.path.startsWith('/' + f.name)) as f (f.name)}{@render item('folder', f.name, () => app.go('/' + f.name))}{/each}

@@ -210,3 +210,30 @@ test('light and dark colors stay after a reload', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Use light colors' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark');
 });
+
+test('the menu of one file: download, rename, copy and delete', async ({ page, dir, wide }, info) => {
+  test.skip(wide, 'The phone has this menu.');
+  await put(page, dir, { 'm.txt': 'menu' });
+  await page.request.post('/api/mkdir', { data: { path: `${dir}/box` } });
+  await page.goto(dir);
+  const menu = async (n: string, action: string) => { await page.getByRole('button', { name: `Actions for ${n}`, exact: true }).click(); await page.locator('.tray').getByRole('button', { name: action, exact: true }).click(); };
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), menu('m.txt', 'Download')]);
+  await d.saveAs(info.outputPath('m.txt'));
+  expect(readFileSync(info.outputPath('m.txt'), 'utf8')).toBe('menu');
+  await expect(page.locator('.tray')).toHaveCount(0);
+  const [z] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), menu('box', 'Download as ZIP')]);
+  expect(z.suggestedFilename()).toBe('box.zip');
+  await menu('m.txt', 'Rename');
+  await page.getByRole('textbox', { name: 'Name' }).fill('n.txt');
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'n.txt')).toBeVisible();
+  await menu('n.txt', 'Copy');
+  await page.locator('.pick').getByRole('button', { name: 'box' }).click();
+  await page.getByRole('button', { name: 'Copy 1 item here' }).click();
+  await expect(page.getByText('n.txt copied to box')).toBeVisible();
+  await menu('n.txt', 'Delete');
+  await expect(row(page, 'n.txt')).toHaveCount(0);
+  await expect(page.getByText('n.txt moved to trash')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(row(page, 'n.txt')).toBeVisible();
+});
