@@ -320,6 +320,10 @@ func (s *Server) uploadPart(w http.ResponseWriter, r *http.Request, u *auth.User
 }
 
 func (s *Server) uploadFinish(w http.ResponseWriter, r *http.Request, u *auth.User) error {
+	if to, ok := s.up.Ended(r.PathValue("id"), u.Name); ok {
+		reply(w, 200, map[string]string{"path": to.Virtual()})
+		return nil
+	}
 	up, err := s.up.Get(r.PathValue("id"), u.Name)
 	if err != nil {
 		return err

@@ -217,3 +217,32 @@ func TestCancelAndExpire(t *testing.T) {
 	m.Expire()
 	clean(t, d, state, 0)
 }
+
+func TestLostAnswer(t *testing.T) {
+	m, dir, d, state := setup(t)
+	b := []byte("abc")
+	for range 2 {
+		to, err := Small(dir, "s", 3, 1000, bytes.NewReader(b), xxhash.Sum64(b))
+		must(t, err)
+		if to.Rel != "s" {
+			t.Error("a second copy:", to.Rel)
+		}
+	}
+	c := []byte("abd") // Same size and time, but different content.
+	to, err := Small(dir, "s", 3, 1000, bytes.NewReader(c), xxhash.Sum64(c))
+	must(t, err)
+	if to.Rel != "s (2)" {
+		t.Error(to.Rel)
+	}
+	u, _ := m.Start("me", dir, "x", 3, 0)
+	must(t, send(u, b, 0))
+	_, err = m.Finish(u)
+	must(t, err)
+	if to, ok := m.Ended(u.ID, "me"); !ok || to.Rel != "x" {
+		t.Error("the server forgot the upload")
+	}
+	if _, ok := m.Ended(u.ID, "other"); ok {
+		t.Error("a different user sees the upload")
+	}
+	clean(t, d, state, 3)
+}

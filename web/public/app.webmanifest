@@ -1,0 +1,9 @@
+{
+  "id": "/", "name": "Koppu", "short_name": "Koppu", "description": "A fast file browser for your own server", "start_url": "/", "scope": "/", "display": "standalone",
+  "background_color": "#e6eee8", "theme_color": "#e6eee8",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

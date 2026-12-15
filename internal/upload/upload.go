@@ -8,6 +8,7 @@
 package upload
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/json"
@@ -69,13 +70,21 @@ type Manager struct {
 	st    *store.Store
 	state string
 	m     map[string]*Upload
+	ended map[string]ended
+}
+
+// ended is an upload that is complete. The client asks again if it did not get the answer.
+type ended struct {
+	user string
+	to   store.Loc
+	at   time.Time
 }
 
 func New(st *store.Store, state string) (*Manager, error) {
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		return nil, err
 	}
-	m := &Manager{st: st, state: state, m: map[string]*Upload{}}
+	m := &Manager{st: st, state: state, m: map[string]*Upload{}, ended: map[string]ended{}}
 	files, _ := filepath.Glob(filepath.Join(state, "*.json"))
 	for _, p := range files {
 		if err := m.load(p); err != nil {
@@ -280,9 +289,18 @@ func (m *Manager) Finish(u *Upload) (store.Loc, error) {
 		// Start takes m.mu before u.mu. Do not take them here in the opposite order.
 		m.mu.Lock()
 		delete(m.m, u.ID)
+		m.ended[u.ID] = ended{u.User, to, time.Now()}
 		m.mu.Unlock()
 	}
 	return to, err
+}
+
+// Ended returns the file of an upload that completed a short time ago.
+func (m *Manager) Ended(id, user string) (store.Loc, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e, ok := m.ended[id]
+	return e.to, ok && e.user == user
 }
 
 func (m *Manager) finish(u *Upload) (store.Loc, error) {
@@ -322,6 +340,19 @@ func publish(dir store.Loc, tmp, name string, mtime int64) (store.Loc, error) {
 	return to, nil
 }
 
+func same(l store.Loc, b []byte, mtime int64) bool {
+	f, st, err := l.Open()
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if st.Size() != int64(len(b)) || st.ModTime().UnixMilli() != mtime {
+		return false
+	}
+	old, err := io.ReadAll(f)
+	return err == nil && bytes.Equal(old, b)
+}
+
 // Small stores a small file from one request.
 func Small(dir store.Loc, name string, size, mtime int64, body io.Reader, sum uint64) (store.Loc, error) {
 	if !dir.Write {
@@ -339,6 +370,9 @@ func Small(dir store.Loc, name string, size, mtime int64, body io.Reader, sum ui
 	}
 	if xxhash.Sum64(b) != sum {
 		return store.Loc{}, ErrHash
+	}
+	if l := dir.Join(name); mtime > 0 && same(l, b, mtime) {
+		return l, nil // The client did not get the answer, and sends the file again.
 	}
 	tmp := store.Private + "upload-" + rand.Text()
 	t := dir.Join(tmp)
@@ -392,6 +426,11 @@ func (m *Manager) drop(u *Upload) {
 // Expire removes the uploads that nobody continued for 7 days.
 func (m *Manager) Expire() {
 	m.mu.Lock()
+	for id, e := range m.ended {
+		if time.Since(e.at) > time.Hour {
+			delete(m.ended, id)
+		}
+	}
 	var old []*Upload
 	for _, u := range m.m {
 		u.mu.Lock()
