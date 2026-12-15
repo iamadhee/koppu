@@ -77,7 +77,7 @@ test('make, rename and move', async ({ page, wide }, info) => {
   await expect(row(page, a)).toBeVisible();
 });
 
-test('upload with a connection drop', async ({ page, context }, info) => {
+test('upload with a connection drop', async ({ page, context, browserName }, info) => {
   const name = `up-${info.project.name}.bin`, file = info.outputPath(name), data = randomBytes(30e6 + 11);
   writeFileSync(file, data);
   await page.goto('/Files/Empty');
@@ -86,12 +86,13 @@ test('upload with a connection drop', async ({ page, context }, info) => {
   await page.locator('[aria-label="Add"], .btn.primary.desk').locator('visible=true').first().click();
   const [c] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Upload files' }).click()]);
   await c.setFiles(file);
-  await expect(page.locator('.row.up small')).toHaveText(/ of 30 MB|, [1-9]\d?%/);
+  const cut = browserName !== 'webkit'; // Playwright cannot change the requests of a worker in WebKit.
+  if (cut) await expect(page.locator('.row.up small')).toHaveText(/ of 30 MB|, [1-9]\d?%/);
   await expect(row(page, name)).toBeVisible({ timeout: 25_000 });
   await expect(page.locator('.row.up')).toHaveCount(0);
   const got = await page.request.get(`/raw/Files/Empty/${name}`);
   expect((await got.body()).equals(data)).toBe(true);
-  expect(n).toBeGreaterThan(15); // 15 parts, plus the parts that were sent again
+  if (cut) expect(n).toBeGreaterThan(15);
 });
 
 test('search', async ({ page, wide }) => {

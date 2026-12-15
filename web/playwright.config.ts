@@ -11,6 +11,8 @@ export default defineConfig({
   projects: [
     { name: 'phone', use: { viewport: { width: 360, height: 780 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } },
     { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
+    { name: 'iphone', use: { browserName: 'webkit', viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } },
+    { name: 'firefox', use: { browserName: 'firefox', viewport: { width: 1440, height: 900 } } },
   ],
   webServer: [
     { command: 'node e2e/server.mjs', url: 'http://127.0.0.1:8099/healthz', reuseExistingServer: false, timeout: 60_000 },
