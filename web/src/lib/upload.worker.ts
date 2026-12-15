@@ -121,7 +121,7 @@ async function work(t: Task) {
   if (t.file.size <= SMALL) {
     remove2(t);
     const b = await read(t, 0, t.file.size);
-    const r = await send(t, 'PUT', '/api/file?' + q, b, await sum(b));
+    const r = await send(t, 'PUT', '/api/file?' + q, new Blob([b]), await sum(b));
     return finish(t, (await r.json()).path);
   }
   if (t.up === undefined) {
@@ -141,7 +141,8 @@ async function work(t: Task) {
   const n = t.todo.shift()!;
   t.busy++;
   const from = n * t.part, b = await read(t, from, Math.min(t.file.size, from + t.part));
-  await send(t, 'PUT', `/api/uploads/${t.up}/${n}`, b, await sum(b));
+  // Chrome sends a Blob more than 20 times faster than an ArrayBuffer.
+  await send(t, 'PUT', `/api/uploads/${t.up}/${n}`, new Blob([b]), await sum(b));
   t.busy--;
   t.sent += b.byteLength;
   report(t);
