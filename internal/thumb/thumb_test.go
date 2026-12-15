@@ -139,12 +139,12 @@ func TestVideo(t *testing.T) {
 }
 
 func BenchmarkPhoto12MP(b *testing.B) {
-	_, s, d := setup(b)
+	m, s, d := setup(b)
 	os.WriteFile(d+"/a.jpg", photo(4000, 3000, 0), 0o644)
 	l, _ := s.Resolve("/F/a.jpg")
 	for b.Loop() {
 		f, _, _ := l.Open()
-		picture(f, d+"/out.jpg", 480)
+		m.picture(f, d+"/out.jpg", 480)
 		f.Close()
 	}
 }

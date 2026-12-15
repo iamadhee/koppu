@@ -4,6 +4,7 @@ package thumb
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -21,7 +22,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cespare/xxhash/v2"
 	"github.com/iamadhee/koppu/internal/store"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -32,10 +32,15 @@ var ErrKind = errors.New("this file type has no thumbnail")
 // maxPixels stops a small file that opens as a very large picture.
 const maxPixels = 120_000_000
 
+// largePixels is the size from which only one picture opens at a time, because
+// it can use some hundred megabytes of memory.
+const largePixels = 30_000_000
+
 type Maker struct {
 	dir    string
 	ffmpeg string
 	sem    chan struct{}
+	large  chan struct{}
 	mu     sync.Mutex
 	wait   map[string]*call
 }
@@ -49,7 +54,7 @@ func New(dir string) (*Maker, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	m := &Maker{dir: dir, sem: make(chan struct{}, max(1, runtime.NumCPU()/2)), wait: map[string]*call{}}
+	m := &Maker{dir: dir, sem: make(chan struct{}, max(1, runtime.NumCPU()/2)), large: make(chan struct{}, 1), wait: map[string]*call{}}
 	m.ffmpeg, _ = exec.LookPath("ffmpeg")
 	return m, nil
 }
@@ -87,7 +92,7 @@ func (m *Maker) Get(ctx context.Context, l store.Loc, size int) (string, error) 
 		return "", err
 	}
 	defer f.Close()
-	key := fmt.Sprintf("%016x", xxhash.Sum64String(fmt.Sprintf("%s\x00%d\x00%d\x00%d", l.Virtual(), st.Size(), st.ModTime().UnixNano(), size)))
+	key := fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%s\x00%d\x00%d\x00%d", l.Virtual(), st.Size(), st.ModTime().UnixNano(), size)))[:32]
 	out := filepath.Join(m.dir, key[:2], key[2:]+".jpg")
 	if c, err := os.Stat(out); err == nil {
 		if time.Since(c.ModTime()) > 24*time.Hour { // Clean uses the time of the last use.
@@ -119,18 +124,22 @@ func (m *Maker) Get(ctx context.Context, l store.Loc, size int) (string, error) 
 	if k == "video" {
 		c.err = m.video(f, out, size)
 	} else {
-		c.err = picture(f, out, size)
+		c.err = m.picture(f, out, size)
 	}
 	return out, c.err
 }
 
-func picture(f io.ReadSeeker, out string, size int) error {
+func (m *Maker) picture(f io.ReadSeeker, out string, size int) error {
 	cfg, _, err := image.DecodeConfig(f)
 	if err != nil {
 		return ErrKind
 	}
 	if cfg.Width*cfg.Height > maxPixels || cfg.Width < 1 || cfg.Height < 1 {
 		return ErrKind
+	}
+	if cfg.Width*cfg.Height > largePixels {
+		m.large <- struct{}{}
+		defer func() { <-m.large }()
 	}
 	f.Seek(0, io.SeekStart)
 	turn := orientation(f)
