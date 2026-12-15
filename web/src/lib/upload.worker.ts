@@ -55,6 +55,9 @@ function remove(t: Task) {
 
 class Fatal extends Error {}
 
+/** The first byte of a part, and the byte after its end. */
+type Piece = [number, number];
+
 const sleep = (ms: number, t: Task) => new Promise<void>((ok) => {
   const end = () => { clearTimeout(id); ok(); };
   const id = setTimeout(end, ms);
@@ -63,12 +66,17 @@ const sleep = (ms: number, t: Task) => new Promise<void>((ok) => {
 });
 
 /** Send one request. Try again until the server answers, but stop for an error that a new try cannot correct. */
-async function send(t: Task, method: string, url: string, body?: BodyInit, sum?: string): Promise<Response> {
+async function send(t: Task, method: string, url: string, body?: string | Piece): Promise<Response> {
   for (let n = 0; ; n++) {
     t.stop.signal.throwIfAborted();
     let code = '', msg = '';
     try {
-      const r = await fetch(url, { method, body, signal: t.stop.signal, headers: sum ? { 'X-Koppu-Hash': sum } : undefined });
+      // Read the piece again for each try, because the file can change.
+      const sum = typeof body === 'object' ? await hashOf(await read(t, ...body)) : undefined;
+      // Send a slice of the file, not the data from the memory. Chrome sends a buffer 20 times
+      // slower, and it does not free the memory of many Blobs in time.
+      const data = typeof body === 'object' ? t.file.slice(...body) : body;
+      const r = await fetch(url, { method, body: data, signal: t.stop.signal, headers: sum ? { 'X-Koppu-Hash': sum } : undefined });
       if (r.ok) {
         if (t.state !== 'run') { t.state = 'run'; report(t); }
         return r;
@@ -85,7 +93,7 @@ async function send(t: Task, method: string, url: string, body?: BodyInit, sum?:
   }
 }
 
-async function sum(b: ArrayBuffer): Promise<string> {
+async function hashOf(b: ArrayBuffer): Promise<string> {
   const h = await (hash ??= createXXHash64());
   h.init(); // Nothing can run between these three calls, so all parts can use one hasher.
   h.update(new Uint8Array(b));
@@ -120,8 +128,7 @@ async function work(t: Task) {
   const q = new URLSearchParams({ dir: t.dir, name: t.name, mtime: String(t.file.lastModified) });
   if (t.file.size <= SMALL) {
     remove2(t);
-    const b = await read(t, 0, t.file.size);
-    const r = await send(t, 'PUT', '/api/file?' + q, new Blob([b]), await sum(b));
+    const r = await send(t, 'PUT', '/api/file?' + q, [0, t.file.size]);
     return finish(t, (await r.json()).path);
   }
   if (t.up === undefined) {
@@ -140,11 +147,10 @@ async function work(t: Task) {
   }
   const n = t.todo.shift()!;
   t.busy++;
-  const from = n * t.part, b = await read(t, from, Math.min(t.file.size, from + t.part));
-  // Chrome sends a Blob more than 20 times faster than an ArrayBuffer.
-  await send(t, 'PUT', `/api/uploads/${t.up}/${n}`, new Blob([b]), await sum(b));
+  const from = n * t.part, to = Math.min(t.file.size, from + t.part);
+  await send(t, 'PUT', `/api/uploads/${t.up}/${n}`, [from, to]);
   t.busy--;
-  t.sent += b.byteLength;
+  t.sent += to - from;
   report(t);
   if (!t.busy && !t.todo.length) await end(t);
 }
