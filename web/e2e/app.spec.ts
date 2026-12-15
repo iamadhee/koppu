@@ -236,8 +236,12 @@ test('a new version arrives at the next start, and the page opens without a conn
 });
 
 test('the list of licenses opens, also after the page is on the device', async ({ page }) => {
+  // Firefox reports an error if the test leaves the page before its font arrives.
+  const ready = async () => { await expect(page.getByRole('heading', { name: 'Files' })).toBeVisible(); await page.evaluate(() => document.fonts.ready.then(() => 0)); };
   await page.goto('/');
+  await ready();
   await page.reload();
+  await ready();
   const r = await page.goto('/licenses.txt');
   expect(r!.headers()['content-type']).toContain('text/plain');
   await expect(page.locator('body')).toContainText('GNU Affero General Public License');
