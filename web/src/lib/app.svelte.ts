@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { api, ApiError, rawURL, whenLoggedOut, zipURL, type Item, type Job, type Listing, type Me } from './api';
 import { base, join, many, order, parent, type Sort } from './format';
 import { transfers } from './transfers.svelte';
@@ -103,13 +104,14 @@ class App {
     this.path = p; this.sel = new Set(); this.cur = -1; this.anchor = -1; this.error = '';
     document.title = this.title === 'Koppu' ? 'Koppu' : `${this.title} · Koppu`;
     this.listing = this.#cache.get(p);
-    const y = at ? 0 : this.#scroll.get(p) ?? 0;
-    if (this.listing) requestAnimationFrame(() => this.scrollTo?.(y));
     const had = !!this.listing;
+    const y = at ? 0 : this.#scroll.get(p) ?? 0;
+    // Set the position before the browser shows the list. Later, it could undo a scroll of the user.
+    if (this.listing) { await tick(); this.scrollTo?.(y); }
     await this.refresh();
     if (this.path !== p) return;
-    if (at) { this.cur = this.items.findIndex((i) => i[0] === at); requestAnimationFrame(() => this.reveal?.(this.cur)); }
-    else if (!had) requestAnimationFrame(() => this.scrollTo?.(y));
+    if (at) { this.cur = this.items.findIndex((i) => i[0] === at); await tick(); this.reveal?.(this.cur); }
+    else if (!had) { await tick(); this.scrollTo?.(y); }
   }
   reveal?: (i: number) => void;
   /** The number of items in one line of the grid. */

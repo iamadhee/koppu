@@ -247,3 +247,20 @@ test('the list of licenses opens, also after the page is on the device', async (
   await expect(page.locator('body')).toContainText('GNU Affero General Public License');
   await expect(page.locator('body')).toContainText('Source code: https://github.com/iamadhee/koppu');
 });
+
+test('the scroll position: a slow frame does not change it, and the back button returns to it', async ({ page, wide }) => {
+  const scroll = (y?: number) => page.evaluate((y) => { const m = document.querySelector('main')!, b = getComputedStyle(m).overflowY === 'auto' ? m : document.scrollingElement!; if (y !== undefined) b.scrollTop = y; return b.scrollTop; }, y);
+  await page.addInitScript(() => { const f = window.requestAnimationFrame; window.requestAnimationFrame = (c) => f(() => setTimeout(() => c(performance.now()), 400)); });
+  await page.goto('/');
+  await open(page, 'Many', wide);
+  await expect(row(page, 'File 0.txt')).toBeVisible();
+  expect(await scroll()).toBe(0);
+  await scroll(5000);
+  await page.waitForTimeout(900);
+  expect(await scroll()).toBe(5000);
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Files' })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: 'Many' })).toBeVisible();
+  await expect.poll(() => scroll()).toBe(5000);
+});
