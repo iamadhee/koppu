@@ -49,7 +49,7 @@ h1{font-size:34px;line-height:1.1;font-weight:600;font-stretch:88%;letter-spacin
 .tail b::before{content:"";position:absolute;bottom:0;left:0;width:5px;height:200dvh;background:linear-gradient(90deg,var(--cord-edge) 1px,var(--cord) 1px 4px,var(--cord-edge) 4px)}
 .row{position:relative;height:var(--row);margin-bottom:2px;display:grid;grid-template-columns:52px 44px minmax(0,1fr) auto;align-items:center;background:var(--leaf);user-select:none;-webkit-user-select:none}
 .row.first{border-radius:10px 10px 0 0}.row.last{border-radius:0 0 10px 10px}.row.first.last{border-radius:10px}
-.row.drop,.tile.drop{box-shadow:inset 0 0 0 2.5px var(--palm)}
+.row.into,.tile.into{box-shadow:inset 0 0 0 2.5px var(--palm)}
 .row.on{background:var(--tied)}
 .hole{width:52px;height:100%;display:grid;place-items:center}
 .hole i{width:15px;height:15px;border-radius:50%;background:var(--hole);box-shadow:inset 0 0 0 1.5px var(--hole-ring);transition:transform .15s}

@@ -8,7 +8,7 @@ import { xxhash64 } from 'hash-wasm';
 const test = base.extend<{ dir: string; wide: boolean }>({
   wide: async ({ viewport }, use) => use(viewport!.width > 800),
   dir: async ({ request }, use, info) => {
-    const d = `/Files/Empty/${info.project.name}-${info.title.slice(0, 12).replace(/\W/g, '')}-${Date.now() % 1e6}`;
+    const d = `/Files/Work/${info.project.name}-${info.title.slice(0, 12).replace(/\W/g, '')}-${Date.now() % 1e6}`;
     await request.post('/api/mkdir', { data: { path: d } });
     await use(d);
   },
@@ -194,6 +194,8 @@ test('keyboard, and move a file with the mouse', async ({ page, dir, wide }) => 
   await page.mouse.down();
   for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + 130, from.y + 20 + ((to.y - from.y) * i) / 10);
   await page.waitForTimeout(300); // Firefox sends the drag events later.
+  await expect(page.locator('.row.into')).toBeVisible(); // The folder stays in its place and shows a border.
+  expect((await row(page, 'box').boundingBox())!.y).toBe(to.y);
   await page.mouse.up();
   await expect(page.getByText('c.txt moved to box')).toBeVisible();
   expect((await page.request.get(`${'/raw' + dir}/box/c.txt`)).status()).toBe(200);
