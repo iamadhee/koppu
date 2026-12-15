@@ -68,6 +68,29 @@ func TestPasswordChangeEndsSessions(t *testing.T) {
 	}
 }
 
+// The owner uses the command line while the server runs.
+func TestPasswordChangeInAnotherProcess(t *testing.T) {
+	d, dir := open(t)
+	tok, _, err := d.Login("owner", "correct horse", "1")
+	if err != nil || d.Session(tok) == nil {
+		t.Fatal(err)
+	}
+	other, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.SetPassword("owner", "new password"); err != nil {
+		t.Fatal(err)
+	}
+	d.checked = time.Time{} // The server reads the file every 2 seconds.
+	if d.Session(tok) != nil {
+		t.Error("the old session continues")
+	}
+	if tok, _, err = d.Login("owner", "new password", "1"); err != nil || d.Session(tok) == nil {
+		t.Error("the new password does not work", err)
+	}
+}
+
 func TestAttemptLimit(t *testing.T) {
 	d, _ := open(t)
 	var slow atomic.Int32

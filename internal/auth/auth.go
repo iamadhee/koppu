@@ -49,6 +49,9 @@ func (u *User) CanWrite(folder string) bool { return u.Owner || u.Grants[folder]
 type session struct {
 	User string `json:"user"`
 	Seen int64  `json:"seen"`
+	// Pass identifies the password at the time of the login. With a new password,
+	// the session is not valid, also if a different process changed the password.
+	Pass string `json:"pass"`
 }
 
 // DB keeps the users in users.json and the sessions in sessions.json. A command
@@ -334,7 +337,10 @@ func (d *DB) NewSession(u *User) (string, error) {
 			delete(d.sessions, k)
 		}
 	}
-	d.sessions[tokenKey(t)] = session{u.Name, time.Now().Unix()}
+	if u = d.find(u.Name); u == nil {
+		return "", ErrUser
+	}
+	d.sessions[tokenKey(t)] = session{u.Name, time.Now().Unix(), tokenKey(u.Hash)[:16]}
 	return t, save(filepath.Join(d.dir, "sessions.json"), d.sessions)
 }
 
@@ -355,7 +361,11 @@ func (d *DB) Session(token string) *User {
 		d.sessions[k] = s
 		save(filepath.Join(d.dir, "sessions.json"), d.sessions)
 	}
-	return d.find(s.User)
+	u := d.find(s.User)
+	if u == nil || s.Pass != tokenKey(u.Hash)[:16] {
+		return nil
+	}
+	return u
 }
 
 func (d *DB) Logout(token string) {
