@@ -173,6 +173,9 @@ var codes = []struct {
 	{thumb.ErrKind, 415, "kind"}, {errBody, 400, "body"},
 }
 
+// bodyTime is the limit to receive the body of a small request.
+var bodyTime = 30 * time.Second
+
 var errBody = errors.New("the request is not valid")
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -194,6 +197,10 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func body(w http.ResponseWriter, r *http.Request, v any) error {
+	// A client that sends its request very slowly must not keep the connection.
+	rc := http.NewResponseController(w)
+	rc.SetReadDeadline(time.Now().Add(bodyTime))
+	defer rc.SetReadDeadline(time.Time{})
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(v) != nil {
 		return errBody
 	}

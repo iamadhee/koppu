@@ -411,3 +411,25 @@ func TestNaturalOrder(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestSlowBody(t *testing.T) {
+	old := bodyTime
+	bodyTime = 200 * time.Millisecond
+	defer func() { bodyTime = old }()
+	e := start(t, nil)
+	r, w := io.Pipe()
+	defer w.Close()
+	go w.Write([]byte(`{"name":`))
+	done := make(chan struct{})
+	go func() {
+		if a, err := http.Post(e.url+"/api/login", "application/json", r); err == nil {
+			a.Body.Close()
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Error("the connection stays open")
+	}
+}
