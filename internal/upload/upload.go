@@ -32,6 +32,9 @@ const Part = 2 << 20
 
 const maxAge = 7 * 24 * time.Hour
 
+// maxSize is the limit for one file: 16 TiB.
+const maxSize = 16 << 40
+
 var (
 	ErrHash  = errors.New("the part was damaged in transit")
 	ErrPart  = errors.New("this part is not valid")
@@ -104,6 +107,9 @@ func (m *Manager) Start(user string, dir store.Loc, name string, size, mtime int
 	}
 	if !store.ValidName(name) || size < 0 {
 		return nil, store.ErrBadPath
+	}
+	if size > maxSize { // The list of the parts uses memory before the disk refuses the size.
+		return nil, ErrSpace
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()

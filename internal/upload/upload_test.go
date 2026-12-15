@@ -246,3 +246,13 @@ func TestLostAnswer(t *testing.T) {
 	}
 	clean(t, d, state, 3)
 }
+
+func TestSizeLimit(t *testing.T) {
+	m, l, d, state := setup(t)
+	for _, n := range []int64{maxSize + 1, 1 << 62, 1<<63 - 1} {
+		if _, err := m.Start("u", l, "a", n, 1); !errors.Is(err, ErrSpace) {
+			t.Error(n, err)
+		}
+	}
+	clean(t, d, state, 0)
+}
