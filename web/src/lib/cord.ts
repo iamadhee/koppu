@@ -4,7 +4,10 @@
  */
 export type Geometry = { x: number; side: number; pitch: number; mid: number };
 
-/** The path for the rows from `from` to `to`. `on` tells if a row is selected. */
+/**
+ * The path for the rows from `from` to `to`. `on` tells if a row is selected.
+ * `before` and `after` tell if there are selected rows outside this part of the list.
+ */
 export function cordPath(g: Geometry, from: number, to: number, on: (i: number) => boolean, before: boolean, after: boolean): string {
   const y = (i: number) => (i - from) * g.pitch + g.mid;
   const k = Math.min(34, g.pitch);
@@ -20,7 +23,8 @@ export function cordPath(g: Geometry, from: number, to: number, on: (i: number) 
   }
   const bottom = (to - from + 1) * g.pitch;
   if (last >= 0) {
-    if (after) d += out(y(last)) + `L${g.side} ${Math.max(bottom, y(last) + k)}`;
+    d += out(y(last)); // The tail of the list continues from here to the action bar.
+    if (after) d += `L${g.side} ${Math.max(bottom, y(last) + k)}`;
   } else if (before && after) d += `L${g.side} ${bottom}`;
   return d;
 }

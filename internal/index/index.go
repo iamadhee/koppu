@@ -357,7 +357,8 @@ func (ix *Index) Search(q string, limit int, allow func(*store.Folder) bool) []H
 		if a.score != b.score {
 			return int(b.score - a.score)
 		}
-		return int(a.id) - int(b.id)
+		x, y := &ix.n[a.id], &ix.n[b.id]
+		return bytes.Compare(ix.names[x.off:x.off+uint32(x.nlen)], ix.names[y.off:y.off+uint32(y.nlen)])
 	})
 	var out []Hit
 	for _, s := range all {

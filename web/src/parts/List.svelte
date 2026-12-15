@@ -64,9 +64,9 @@
   });
   const x = 26, side = $derived(app.wide ? 9 : 10);
   const path = $derived(
-    ends[0] < 0 ? '' : cordPath({ x, side, pitch, mid: (pitch - 2) / 2 }, from, last, (i) => app.sel.has(app.items[i]?.[0] ?? ''), ends[0] < from, true),
+    ends[0] < 0 ? '' : cordPath({ x, side, pitch, mid: (pitch - 2) / 2 }, from, last, (i) => app.sel.has(app.items[i]?.[0] ?? ''), ends[0] < from, ends[1] > last),
   );
-  const tail = $derived(ends[0] < 0 ? -1 : (Math.max(last, ends[1]) + 1) * pitch);
+  const tail = $derived(ends[0] < 0 ? -1 : ends[1] * pitch + (pitch - 2) / 2 + Math.min(34, pitch));
 
   // ---------- touch: hold to select, then drag to select more ----------
 
@@ -121,7 +121,7 @@
     if (app.path === '/') return app.openItem(it);
     if (e.metaKey || e.ctrlKey || e.shiftKey) return app.tie(i, e.shiftKey);
     if (app.sel.size && !app.wide) return app.tie(i);
-    if (app.wide && !it[1] && app.cur !== i) { app.cur = i; return; } // The first click shows the preview.
+    if (app.wide && !grid && !it[1] && app.cur !== i) { app.cur = i; return; } // In the list, the first click shows the preview.
     app.openItem(it);
   }
   let wait: ReturnType<typeof setTimeout> | undefined;
@@ -176,7 +176,7 @@
         {@const i = from * cols + n}
         {@const on = app.sel.has(it[0])}
         {#if grid}
-          <div class="tile" class:on class:drop={over === i} role="row" aria-rowindex={i + 1} aria-selected={on} tabindex="-1" data-i={i} style:height="{pitch - gap}px"
+          <div class="tile" class:on class:cursor={app.wide && i === app.cur} class:drop={over === i} role="row" aria-rowindex={i + 1} aria-selected={on} tabindex="-1" data-i={i} style:height="{pitch - gap}px"
             draggable={app.wide} ondragstart={(e) => dragstart(e, it)} ondragover={(e) => dragover(e, i)} ondragleave={() => (over = -1)} ondrop={(e) => drop(e, i)}>
             {#if !it[1] && hasThumb(it[0], !!app.me?.videoThumbs)}
               <img src={thumbURL(app.at(it[0]), it[3])} alt="" decoding="async" onerror={(e) => ((e.currentTarget as HTMLElement).style.visibility = 'hidden')} />
@@ -194,7 +194,7 @@
             {#if app.path === '/'}<span class="hole"></span>{:else}
               <button class="hole" role="checkbox" aria-checked={on} aria-label="Select {it[0]}" onclick={(e) => app.tie(i, e.shiftKey)}><i></i></button>{/if}
             <Thumb item={it} dir={app.path} />
-            <a class="name" href={it[1] ? app.href(app.at(it[0])) : app.href(app.path, it[0])} onclick={(e) => click(e, i)} onpointerenter={() => near(it)} onpointerdown={() => it[1] && app.ahead(app.at(it[0]))} draggable="false">
+            <a class="name" aria-label={it[0]} href={it[1] ? app.href(app.at(it[0])) : app.href(app.path, it[0])} onclick={(e) => click(e, i)} onpointerenter={() => near(it)} onpointerdown={() => it[1] && app.ahead(app.at(it[0]))} draggable="false">
               <b><span>{a}</span><em>{b}</em></b><small>{sub(it)}</small>
             </a>
             {#if app.wide}
@@ -210,9 +210,7 @@
       {/if}
     </div>
   </div>
-  {#if tail >= 0 && (last >= lines - 1 || tail <= (last + 1) * pitch)}
-    <i class="tail" style:left="{side - 2.5}px" style:top="{ups.length * pitch + tail - 4}px"></i>
-  {/if}
+  {#if tail >= 0}<i class="tail" style:left="{side - 2.5}px" style:top="{ups.length * pitch + tail - 1}px"><b></b></i>{/if}
 </div>
 
 <style>

@@ -1,0 +1,23 @@
+// Makes sample files in a temporary folder and starts the real server on it.
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const d = mkdtempSync(join(tmpdir(), 'koppu-e2e-')), f = join(d, 'files');
+for (const p of ['Photos', 'Documents', 'Movies', 'Empty', 'Many', 'data']) mkdirSync(p === 'data' ? join(d, p) : join(f, p), { recursive: true });
+const ff = (...a) => spawnSync('ffmpeg', ['-v', 'error', '-y', ...a]);
+for (let i = 1; i <= 24; i++) ff('-f', 'lavfi', '-i', `gradients=s=1600x1200:c0=0x${((i * 654321) % 0xffffff).toString(16).padStart(6, '0')}:c1=0x1b6a53:seed=${i}`, '-frames:v', '1', join(f, 'Photos', `IMG_${4200 + i}.jpg`));
+ff('-f', 'lavfi', '-i', 'testsrc=d=20:s=1280x720:r=30', '-f', 'lavfi', '-i', 'sine=d=20', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(f, 'Movies', 'Test film.mp4'));
+ff('-f', 'lavfi', '-i', 'sine=frequency=300:d=30', join(f, 'Voice note.mp3'));
+writeFileSync(join(f, 'Movies', 'old.avi'), 'not a film');
+writeFileSync(join(f, 'Documents', 'Balcony garden.md'), '---\ntitle: x\n---\n# Balcony garden\n\nWater the **curry leaf** plant.\n\n- Mint\n\n![p](../Photos/IMG_4201.jpg)\n\n[code](main.go)\n\n<script>window.hacked=1</script><img src=x onerror="window.hacked=1">\n');
+writeFileSync(join(f, 'Documents', 'main.go'), 'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("hello")\n}\n');
+writeFileSync(join(f, 'Documents', 'big.log'), Array.from({ length: 60000 }, (_, i) => `line ${i} of a long log file`).join('\n'));
+writeFileSync(join(f, 'evil.html'), '<script>window.parent.hacked=1;document.title="bad"</script>');
+cpSync(join(import.meta.dirname, 'sample.pdf'), join(f, 'Documents', 'Report.pdf'));
+for (let i = 0; i < 10000; i++) writeFileSync(join(f, 'Many', `File ${i}.txt`), '');
+writeFileSync(join(f, 'A very long file name that does not fit on the screen of a phone, version 12 final.txt'), 'x');
+const s = spawn(join(import.meta.dirname, '../../bin/koppu'), ['serve'], { stdio: 'inherit', env: { ...process.env, KOPPU_LISTEN: '127.0.0.1:8099', KOPPU_DATA: join(d, 'data'), KOPPU_AUTH: process.env.E2E_AUTH ?? 'none', KOPPU_FOLDERS: `Files=${f}` } });
+const end = () => { s.kill(); rmSync(d, { recursive: true, force: true }); process.exit(); };
+process.on('SIGTERM', end); process.on('SIGINT', end);

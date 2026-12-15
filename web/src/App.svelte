@@ -18,7 +18,7 @@
   let main = $state<HTMLElement>(), drop = $state(false), depth = 0;
   void app.start();
 
-  const peek = $derived(app.wide && app.path !== TRASH && app.cur >= 0 && app.items[app.cur] && !app.items[app.cur]![1] ? app.items[app.cur] : undefined);
+  const peek = $derived(app.wide && !app.grid && app.path !== TRASH && app.cur >= 0 && app.items[app.cur] && !app.items[app.cur]![1] ? app.items[app.cur] : undefined);
   const opened = $derived(app.open ? app.items.find((i) => i[0] === app.open) : undefined);
   $effect(() => {
     // A song plays in the small player, and the page stays open.
