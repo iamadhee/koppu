@@ -53,6 +53,7 @@ The benchmark measures each target. A change that misses a target does not pass.
 - Download with resume, and a folder as a ZIP stream
 - Accounts, sessions and folder access
 - Viewers: photos, video that the browser can play, music, PDF, text, code, Markdown
+- Login with a password, with the identity header of a trusted proxy, or off
 
 ### 0.2
 - Video that the browser cannot play: repackage first, convert only if necessary
@@ -61,6 +62,7 @@ The benchmark measures each target. A change that misses a target does not pass.
 ### 0.3
 - CSV, Excel, Word, archives, e-books, HEIC and RAW
 - WebDAV
+- Login with a passkey and with OIDC
 - Share links with a password and an end date, and upload links
 
 ### 0.4

@@ -1,0 +1,16 @@
+services:
+  koppu:
+    build: .            # There is no public image yet.
+    container_name: koppu
+    user: "1000:1000"   # The owner of your files: run "id" to see the numbers.
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      KOPPU_FOLDERS: "Files=/files,Photos=/photos:ro"
+    volumes:
+      - ./data:/data    # Make this directory before the first start.
+      - /srv/files:/files
+      - /srv/photos:/photos:ro
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped

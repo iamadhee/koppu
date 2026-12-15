@@ -1,0 +1,38 @@
+# Performance
+
+Measured on 16 December 2026 with version 0.1.
+
+- **Server:** Intel i5-12500H, 14 GB RAM, NVMe disk, Ubuntu 26.04, Docker.
+- **Client for the network tests:** a MacBook on Wi-Fi, through Tailscale.
+
+## Against the targets
+
+| Target | Result |
+|---|---|
+| First page: less than 100 KB of JavaScript | 41.5 KB |
+| Open a folder with 10,000 files: less than 100 ms | 20 ms on the server, 35 ms through Wi-Fi |
+| Search in 1 million names: less than 50 ms | 0.2 to 2.3 ms (on the Mac) |
+| Download: 95% of the network speed or more | 102% (11.8 MB/s, plain TCP 11.5 MB/s) |
+| Upload: 95% of the network speed or more | 99% (14.9 MB/s, plain TCP 15.1 MB/s) |
+| Memory without load: less than 50 MB | 10 MB with 10,000 files, 42 MB immediately after a 1 GB upload |
+
+Wi-Fi speed changes all the time, so a difference of some percent has no meaning.
+
+## Against other apps
+
+One computer, no network, the same files, the same `curl` commands. Each app had its default settings and no login.
+
+| Test | Koppu 0.1 | FileBrowser Quantum 2.1.0 | nextExplorer 4.0.1 | Cloudreve 4.20.0 |
+|---|---|---|---|---|
+| List 10,000 files | 20 ms | 123 ms | 97 ms | not measured |
+| Search in 10,000 names | 1.5 ms | 4.2 ms | not measured | not measured |
+| Download a large file | 7.4 GB/s | 3.8 GB/s | not measured | not measured |
+| Memory after the tests | 10 MB | 70 MB | 217 MB | 134 MB (no load) |
+| Docker image | 160 MB, small: 18.6 MB | 139 MB | 390 MB | 1.3 GB |
+
+Cloudreve keeps its files in its own database, so it cannot list the same folder without an import.
+
+## Run the test
+
+    go run ./bench -url http://SERVER:8080 -dir /Files/Uploads -list /Files/Many -get /Files/film.mkv
+    go test ./internal/index ./internal/server -run xxx -bench .
