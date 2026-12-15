@@ -189,6 +189,7 @@ kbd{font:inherit;font-size:13px;font-weight:600;color:var(--soft);border:1px sol
   .rail nav a:hover{color:var(--ink)}
   .rail nav a.now{background:var(--leaf);color:var(--ink);font-weight:600}
   .rail svg.i{width:20px;height:20px}
+  .rail .about{padding:0 12px;color:var(--soft);font-size:14px}.rail .about:hover{color:var(--ink)}
   .disk{padding:0 12px;color:var(--soft);font-size:14px}
   .disk div{height:6px;border-radius:3px;background:var(--line);margin-bottom:7px;overflow:hidden}.disk div i{display:block;height:100%;background:var(--palm)}
   main{padding:0 10px 0 4px;min-height:0;overflow:auto;position:relative;scrollbar-width:thin;scrollbar-color:var(--line) transparent}

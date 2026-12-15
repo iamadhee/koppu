@@ -5,7 +5,7 @@ addEventListener('install', () => skipWaiting());
 addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n !== CACHE).map((n) => caches.delete(n)))).then(() => clients.claim())));
 addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin || /^\/(api|raw|healthz)(\/|$)/.test(u.pathname)) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || /^\/(api|raw|healthz|licenses\.txt)(\/|$)/.test(u.pathname)) return;
   if (u.pathname.startsWith('/assets/')) e.respondWith(asset(e.request));
   else if (e.request.mode === 'navigate') e.respondWith(page(e));
 });

@@ -9,7 +9,7 @@ const walk = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return
 let first = 0;
 const html = readFileSync('dist/index.html', 'utf8');
 for (const p of walk('dist')) {
-  if (!/\.(js|mjs|css|html|svg|json|webmanifest|wasm)$/.test(p)) continue;
+  if (!/\.(js|mjs|css|html|svg|json|txt|webmanifest|wasm)$/.test(p)) continue;
   const b = readFileSync(p), c = brotliCompressSync(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: b.length } });
   if (c.length < b.length * 0.95) writeFileSync(p + '.br', c);
   if (/\.js$/.test(p) && html.includes(p.replace('dist/', '/'))) first += c.length;

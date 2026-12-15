@@ -89,6 +89,7 @@
     {#if app.path !== TRASH}{@render item('trash', 'Trash', () => app.go(TRASH))}{/if}
     {#if app.me?.mode !== 'none'}{@render item('user', 'Account', () => (app.menu = { is: 'account' }), app.me?.user)}{/if}
     {#if app.folder?.total}<p style="padding-top:8px">{size(app.folder.free)} free of {size(app.folder.total)}</p>{/if}
+    <p style="padding-top:8px"><a href="/licenses.txt" target="_blank">Source code and licenses</a></p>
   {:else if menu.is === 'sort'}
     {#each [['name', 'Name'], ['size', 'Size'], ['date', 'Time of the last change']] as const as [k, t] (k)}
       {@render item(k === app.sort.by ? (app.sort.dir > 0 ? 'up' : 'down') : 'sort', t, () => app.setSort(k), k === app.sort.by ? (app.sort.dir > 0 ? { name: 'A to Z', size: 'Smallest first', date: 'Oldest first' }[k] : { name: 'Z to A', size: 'Largest first', date: 'Newest first' }[k]) : '')}
