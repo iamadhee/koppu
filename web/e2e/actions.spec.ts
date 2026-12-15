@@ -193,6 +193,7 @@ test('keyboard, and move a file with the mouse', async ({ page, dir, wide }) => 
   await page.mouse.move(from.x + 130, from.y + 20);
   await page.mouse.down();
   for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + 130, from.y + 20 + ((to.y - from.y) * i) / 10);
+  for (const d of [1, 2]) await page.mouse.move(from.x + 130 + d, to.y + 20);
   await page.waitForTimeout(300); // Firefox sends the drag events later.
   await expect(page.locator('.row.into')).toBeVisible(); // The folder stays in its place and shows a border.
   expect((await row(page, 'box').boundingBox())!.y).toBe(to.y);

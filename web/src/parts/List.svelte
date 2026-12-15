@@ -144,6 +144,10 @@
     e.dataTransfer!.dropEffect = e.altKey ? 'copy' : 'move';
     over = i;
   }
+  function dragleave(e: DragEvent) {
+    // The browser sends this event also when the pointer goes to a part of the same row.
+    if (!(e.currentTarget as Element).contains(e.relatedTarget as Node | null)) over = -1;
+  }
   function drop(e: DragEvent, i: number) {
     const d = e.dataTransfer!.getData(MOVE);
     over = -1;
@@ -177,7 +181,7 @@
         {@const on = app.sel.has(it[0])}
         {#if grid}
           <div class="tile" class:on class:cursor={app.wide && i === app.cur} class:into={over === i} role="row" aria-rowindex={i + 1} aria-selected={on} tabindex="-1" data-i={i} style:height="{pitch - gap}px"
-            draggable={app.wide} ondragstart={(e) => dragstart(e, it)} ondragover={(e) => dragover(e, i)} ondragleave={() => (over = -1)} ondrop={(e) => drop(e, i)}>
+            draggable={app.wide} ondragstart={(e) => dragstart(e, it)} ondragover={(e) => dragover(e, i)} ondragleave={dragleave} ondrop={(e) => drop(e, i)}>
             {#if !it[1] && hasThumb(it[0], !!app.me?.videoThumbs)}
               <img src={thumbURL(app.at(it[0]), it[3])} alt="" decoding="async" onerror={(e) => ((e.currentTarget as HTMLElement).style.visibility = 'hidden')} />
               {#if kind(it) === 'video'}<span class="dur"><Icon n="play" /></span>{/if}
@@ -190,7 +194,7 @@
         {:else}
           {@const [a, b] = split(it[0])}
           <div class="row" class:on class:first={i === 0} class:last={i === app.items.length - 1} class:cursor={app.wide && i === app.cur} class:into={over === i} role="row" aria-rowindex={i + 1} aria-selected={on} tabindex="-1" data-i={i}
-            draggable={app.wide} ondragstart={(e) => dragstart(e, it)} ondragover={(e) => dragover(e, i)} ondragleave={() => (over = -1)} ondrop={(e) => drop(e, i)}>
+            draggable={app.wide} ondragstart={(e) => dragstart(e, it)} ondragover={(e) => dragover(e, i)} ondragleave={dragleave} ondrop={(e) => drop(e, i)}>
             {#if app.path === '/'}<span class="hole"></span>{:else}
               <button class="hole" role="checkbox" aria-checked={on} aria-label="Select {it[0]}" onclick={(e) => app.tie(i, e.shiftKey)}><i></i></button>{/if}
             <Thumb item={it} dir={app.path} />
