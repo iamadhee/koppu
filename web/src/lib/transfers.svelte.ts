@@ -96,7 +96,7 @@ export const transfers = new Transfers();
 /** Read the files from a drop. A folder gives all files inside it. */
 export async function dropped(dt: DataTransfer): Promise<{ file: File; dir?: string }[]> {
   // The browser empties the list after the first wait, so get all entries first.
-  const entries = [...dt.items].filter((i) => i.kind === 'file').map((i) => i.webkitGetAsEntry?.() ?? i.getAsFile());
+  const entries = [...dt.items].filter((i) => i.kind === 'file').map((i) => { const e = i.webkitGetAsEntry?.(); return e?.isDirectory ? e : i.getAsFile(); });
   const out: { file: File; dir?: string }[] = [];
   const walk = async (e: FileSystemEntry, dir: string) => {
     if (e.isFile) {
