@@ -1,0 +1,188 @@
+// Package store gives safe access to the configured folders.
+//
+// All file access goes through os.Root. Thus a path cannot leave its folder,
+// also not through a symbolic link.
+package store
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"strings"
+)
+
+// Private is the prefix of the files that Koppu makes in a folder.
+// Koppu never lists them, and a request cannot name them.
+const Private = ".koppu-"
+
+var (
+	ErrNotFound = errors.New("not found")
+	ErrReadOnly = errors.New("this folder is read-only")
+	ErrBadPath  = errors.New("this path is not valid")
+	ErrExists   = errors.New("a file with this name exists")
+	ErrNotFile  = errors.New("this is not a regular file")
+	ErrDevice   = errors.New("the trash folder is on a different disk")
+)
+
+type Folder struct {
+	Name  string
+	Path  string
+	Write bool
+	Root  *os.Root
+}
+
+type Store struct{ Folders []*Folder }
+
+// Loc is a place in a folder. Rel is "." for the folder itself.
+type Loc struct {
+	*Folder
+	Rel string
+}
+
+func New(folders []Folder) (*Store, error) {
+	s := &Store{}
+	seen := map[string]bool{}
+	for _, f := range folders {
+		if f.Name == "" || strings.ContainsAny(f.Name, "/\x00") || f.Name == "." || f.Name == ".." {
+			return nil, fmt.Errorf("folder name %q is not valid", f.Name)
+		}
+		if seen[f.Name] {
+			return nil, fmt.Errorf("two folders have the name %q", f.Name)
+		}
+		seen[f.Name] = true
+		r, err := os.OpenRoot(f.Path)
+		if err != nil {
+			return nil, fmt.Errorf("folder %q: %w", f.Name, err)
+		}
+		f.Root = r
+		s.Folders = append(s.Folders, &f)
+	}
+	if len(s.Folders) == 0 {
+		return nil, errors.New("no folder is configured")
+	}
+	return s, nil
+}
+
+// Resolve changes a virtual path, such as "/Files/a/b.txt", into a location.
+func (s *Store) Resolve(v string) (Loc, error) {
+	if strings.ContainsRune(v, 0) || !strings.HasPrefix(v, "/") {
+		return Loc{}, ErrBadPath
+	}
+	for seg := range strings.SplitSeq(v, "/") {
+		if seg == ".." || strings.HasPrefix(seg, Private) {
+			return Loc{}, ErrBadPath
+		}
+	}
+	name, rel, _ := strings.Cut(strings.TrimPrefix(path.Clean(v), "/"), "/")
+	for _, f := range s.Folders {
+		if f.Name == name {
+			if rel == "" {
+				rel = "."
+			}
+			return Loc{f, rel}, nil
+		}
+	}
+	return Loc{}, ErrNotFound
+}
+
+// Virtual is the opposite of Resolve.
+func (l Loc) Virtual() string { return path.Join("/", l.Name, l.Rel) }
+func (l Loc) Base() string    { return path.Base(l.Virtual()) }
+func (l Loc) Dir() Loc        { return Loc{l.Folder, path.Dir(l.Rel)} }
+func (l Loc) IsRoot() bool    { return l.Rel == "." }
+func (l Loc) Join(name string) Loc {
+	return Loc{l.Folder, path.Join(l.Rel, name)}
+}
+
+// ValidName reports if a user can give this name to a file.
+func ValidName(n string) bool {
+	return n != "" && n != "." && n != ".." && len(n) <= 255 &&
+		!strings.ContainsAny(n, "/\x00") && !strings.HasPrefix(n, Private)
+}
+
+// Open opens a regular file. It refuses pipes and devices, because they can block.
+func (l Loc) Open() (*os.File, fs.FileInfo, error) {
+	st, err := l.Root.Stat(l.Rel)
+	if err != nil {
+		return nil, nil, Clean(err)
+	}
+	if !st.Mode().IsRegular() {
+		return nil, nil, ErrNotFile
+	}
+	f, err := l.Root.Open(l.Rel)
+	if err != nil {
+		return nil, nil, Clean(err)
+	}
+	return f, st, nil
+}
+
+type Entry struct {
+	Name  string
+	Dir   bool
+	Link  bool
+	Size  int64
+	Mtime int64
+}
+
+// ReadDir lists a directory from the disk. The order is not specified.
+func (l Loc) ReadDir() ([]Entry, error) {
+	d, err := l.Root.Open(l.Rel)
+	if err != nil {
+		return nil, Clean(err)
+	}
+	defer d.Close()
+	list, err := d.ReadDir(-1)
+	if err != nil && len(list) == 0 {
+		return nil, Clean(err)
+	}
+	out := make([]Entry, 0, len(list))
+	for _, e := range list {
+		n := e.Name()
+		if strings.HasPrefix(n, Private) {
+			continue
+		}
+		st, err := e.Info()
+		if err != nil {
+			continue // The file went away after the directory was read.
+		}
+		link := st.Mode()&fs.ModeSymlink != 0
+		if link {
+			// A link that leaves the folder gives an error here, so the user does not see it.
+			if st, err = l.Root.Stat(path.Join(l.Rel, n)); err != nil {
+				continue
+			}
+		}
+		if !st.IsDir() && !st.Mode().IsRegular() {
+			continue
+		}
+		en := Entry{Name: n, Dir: st.IsDir(), Link: link, Mtime: st.ModTime().Unix()}
+		if !en.Dir {
+			en.Size = st.Size()
+		}
+		out = append(out, en)
+	}
+	return out, nil
+}
+
+// Clean changes a system error into an error that has no server path in it.
+func Clean(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, fs.ErrNotExist):
+		return ErrNotFound
+	case errors.Is(err, fs.ErrExist):
+		return ErrExists
+	}
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err
+	}
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		return le.Err
+	}
+	return err
+}
