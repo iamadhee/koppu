@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -131,5 +132,23 @@ func TestGrants(t *testing.T) {
 		if err := d.Add(n, "long password", false, nil); !errors.Is(err, ErrName) {
 			t.Errorf("%q: %v", n, err)
 		}
+	}
+}
+
+func TestManyAttemptsDoNotResetTheLimit(t *testing.T) {
+	d, _ := open(t)
+	now := time.Now()
+	for i := range 8 {
+		d.fails["n:owner"] = append(d.fails["n:owner"], now.Add(time.Duration(i)))
+	}
+	for i := range 10001 {
+		d.fails["a:"+strconv.Itoa(i)] = []time.Time{now.Add(-2 * time.Minute)}
+	}
+	d.Login("nobody", "bad password", "x")
+	if _, _, err := d.Login("owner", "correct horse", "y"); !errors.Is(err, ErrSlow) {
+		t.Error("the limit is gone", err)
+	}
+	if len(d.fails) > 10 {
+		t.Error("the old attempts stay:", len(d.fails))
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -305,7 +306,8 @@ func (d *DB) Login(name, password, from string) (string, *User, error) {
 		d.fails[k] = append(d.fails[k], now)
 	}
 	if len(d.fails) > 10000 {
-		clear(d.fails)
+		// Remove only the old attempts. If not, many attempts could reset the limit.
+		maps.DeleteFunc(d.fails, func(_ string, t []time.Time) bool { return len(t) == 0 || time.Since(t[len(t)-1]) > time.Minute })
 	}
 	u := d.find(name)
 	h := "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
