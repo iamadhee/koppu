@@ -1,3 +1,5 @@
+import { API } from './api';
+import { join } from './format';
 import type { Add, FromWorker, State, ToWorker } from './upload.worker';
 
 export type Transfer = { id: number; name: string; dir: string; top: string; size: number; sent: number; state: State; error?: string; path?: string };
@@ -30,10 +32,10 @@ class Transfers {
 
   /** Add files. `dir` in each file is relative to `to`, for a folder upload. */
   add(files: { file: File; dir?: string }[], to: string) {
-    const a: Add[] = files.map(({ file, dir }) => ({ id: this.#next++, file, name: file.name, dir: dir ? `${to}/${dir}` : to }));
+    const a: Add[] = files.map(({ file, dir }) => ({ id: this.#next++, file, name: file.name, dir: dir ? join(to, dir) : to }));
     for (const x of a) this.#map.set(x.id, { id: x.id, name: x.name, dir: x.dir, top: to, size: x.file.size, sent: 0, state: 'wait' });
     this.all = [...this.#map.values()];
-    this.#post({ add: a });
+    this.#post({ add: a, api: API });
     void this.#awake();
   }
 

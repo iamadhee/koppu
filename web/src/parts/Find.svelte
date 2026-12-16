@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { api, type Hit, type Item } from '../lib/api';
-  import { app, TRASH } from '../lib/app.svelte';
+  import { app, LINKS, TRASH } from '../lib/app.svelte';
   import { base, parent } from '../lib/format';
   import type { IconName } from '../lib/icons';
   import Icon from './Icon.svelte';
@@ -15,6 +15,8 @@
     ...(app.write ? ([['up', 'Upload files or make a folder', () => (app.menu = { is: 'add' })]] as [IconName, string, () => void][]) : []),
     ['grid', 'Change between list and grid', () => app.setGrid(!app.grid)],
     ['moon', 'Change between light and dark', () => app.theme()],
+    ...(app.me?.links ? ([['link', 'Open the shared links', () => app.go(LINKS)]] as [IconName, string, () => void][]) : []),
+    ...(app.me?.webdav ? ([['copy', 'Copy the WebDAV address', () => app.copy(location.origin + '/dav/', 'WebDAV address')]] as [IconName, string, () => void][]) : []),
     ['trash', 'Open the trash', () => app.go(TRASH)],
     ['user', 'Open the account', () => (app.menu = { is: 'account' })],
   ]);

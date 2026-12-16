@@ -24,6 +24,7 @@ export const ICONS = {
   user:'<circle cx="12" cy="8.5" r="3.7"/><path d="M5 19.5c.8-3.6 3.5-5.3 7-5.3s6.2 1.7 7 5.3"/>', out:'<path d="M10 5H5v14h5M14 8l4 4-4 4M18 12H9.5"/>',
   full:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', next:'<path d="m9.5 5 7 7-7 7"/>', check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   doc:'<path d="M6 3h8l4.5 4.5V21H6z"/><path d="M14 3v4.5h4.5M9 11.5h6.5M9 14.5h6.5M9 17.5h4"/>', file:'<path d="M6 3h8l4.5 4.5V21H6z"/><path d="M14 3v4.5h4.5"/>',
+  link:'<path d="M10 14a4 4 0 0 0 5.8.2l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-5.8-.2l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
   undo:'<path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3"/>', disk:'<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 14h17M7 16.6h.1"/>', all:'<circle cx="12" cy="12" r="8"/><path d="m8.5 12.2 2.5 2.5 4.5-5"/>',
 } as const;
 export type IconName = keyof typeof ICONS;

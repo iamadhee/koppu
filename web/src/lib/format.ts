@@ -22,6 +22,8 @@ export function date(sec: number, now = new Date()): string {
   if (d.getTime() >= start - 864e5 && d.getTime() < start) return 'Yesterday';
   return (d.getFullYear() === now.getFullYear() ? day : year).format(d);
 }
+/** The day, also for a time that is not in the past. */
+export const dayOf = (sec: number) => year.format(new Date(sec * 1000));
 export const dateTime = (sec: number) => full.format(new Date(sec * 1000));
 
 export function time(s: number): string {

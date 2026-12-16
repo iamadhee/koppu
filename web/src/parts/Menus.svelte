@@ -1,17 +1,18 @@
 <script lang="ts">
-  import { api, type Item } from '../lib/api';
-  import { app, TRASH, type Menu } from '../lib/app.svelte';
+  import { api, link, type Item } from '../lib/api';
+  import { app, LINKS, TRASH, type Menu } from '../lib/app.svelte';
   import { base, ext, join, left, many, parent, size } from '../lib/format';
   import { picked, transfers } from '../lib/transfers.svelte';
   import type { IconName } from '../lib/icons';
   import Icon from './Icon.svelte';
+  import Share from './Share.svelte';
 
   let { menu }: { menu: Menu } = $props();
   let files = $state<HTMLInputElement>(), dir = $state<HTMLInputElement>(), busy = $state(false), error = $state(''), text = $state(''), old = $state('');
   // `menu` is empty after this call, so use its data before.
   const close = () => (app.menu = undefined);
   const title = $derived(
-    { add: 'Add to ' + app.title, item: menu.is === 'item' ? menu.item[0] : '', ladder: 'Go to', rename: 'Rename', folder: 'New folder', move: '', transfers: 'Uploads', account: app.me?.user ?? '', sort: 'Sort by', confirm: menu.is === 'confirm' ? menu.title : '' }[menu.is],
+    { add: 'Add to ' + app.title, item: menu.is === 'item' ? menu.item[0] : '', ladder: 'Go to', rename: 'Rename', folder: 'New folder', move: '', share: menu.is === 'share' ? `Share ${menu.item[0]}` : '', transfers: 'Uploads', account: app.me?.user ?? '', sort: 'Sort by', confirm: menu.is === 'confirm' ? menu.title : '' }[menu.is],
   );
 
   $effect(() => { error = ''; old = ''; text = menu.is === 'rename' ? menu.item[0] : ''; at = app.path; });
@@ -39,7 +40,7 @@
     if (p === '/') { dirs = app.folders.filter((f) => f.write).map((f): Item => [f.name, 1, 0, 0]); write = false; return; }
     api.list(p).then((l) => { if (p === at) { dirs = l.items.filter((i) => i[1] && !skip.includes(i[0])); write = l.write; } }, (e) => (error = e.message));
   });
-  const steps = $derived(app.path === '/' || app.path === TRASH ? [] : app.path.split('/').slice(1, -1).map((n, i, a): [string, string] => [n, '/' + a.slice(0, i + 1).join('/')]));
+  const steps = $derived(app.path === '/' || app.page ? [] : app.path.split('/').slice(1, -1).map((n, i, a): [string, string] => [n, '/' + a.slice(0, i + 1).join('/')]));
 </script>
 
 {#snippet item(icon: IconName, label: string, run: () => void, side = '')}
@@ -72,22 +73,26 @@
     <input type="file" webkitdirectory hidden bind:this={dir} onchange={(e) => add(e.currentTarget.files)} />
     {@render item('up', 'Upload files', () => files!.click())}
     {@render item('folder', 'Upload a folder', () => dir!.click())}
-    {@render item('plus', 'New folder', () => (app.menu = { is: 'folder' }))}
+    {#if app.write}{@render item('plus', 'New folder', () => (app.menu = { is: 'folder' }))}{/if}
   {:else if menu.is === 'item'}
     {@const n = menu.item[0]}
     {@render item('down', menu.item[1] ? 'Download as ZIP' : 'Download', () => { app.download([n]); close(); })}
+    {#if app.me?.links && !link}{@render item('link', 'Share', () => (app.menu = { is: 'share', item: menu.item }))}{/if}
     {#if app.write}
       {@render item('pen', 'Rename', () => (app.menu = { is: 'rename', item: menu.item }))}
       {@render item('move', 'Move', () => (app.menu = { is: 'move', copy: false, names: [n] }))}
     {/if}
-    {@render item('copy', 'Copy', () => (app.menu = { is: 'move', copy: true, names: [n] }))}
+    {#if !link}{@render item('copy', 'Copy', () => (app.menu = { is: 'move', copy: true, names: [n] }))}{/if}
     {#if app.write}{@render item('trash', 'Delete', () => { void app.remove([n]); close(); })}{/if}
+  {:else if menu.is === 'share'}<Share item={menu.item} />
   {:else if menu.is === 'ladder'}
+    {#if link && app.path !== '/'}{@render item('home', app.me?.link?.name ?? '', () => app.go('/'))}{/if}
     {#each steps as [n, p] (p)}{@render item('folder', n, () => app.go(p))}{/each}
     {#if app.home === '/'}{#each app.folders.filter((f) => !app.path.startsWith('/' + f.name)) as f (f.name)}{@render item('folder', f.name, () => app.go('/' + f.name))}{/each}
-    {:else if app.path === TRASH}{@render item('home', base(app.home), () => app.go(app.home))}{/if}
-    {#if app.path !== TRASH}{@render item('trash', 'Trash', () => app.go(TRASH))}{/if}
-    {#if app.me?.mode !== 'none'}{@render item('user', 'Account', () => (app.menu = { is: 'account' }), app.me?.user)}{/if}
+    {:else if app.page}{@render item('home', base(app.home), () => app.go(app.home))}{/if}
+    {#if app.me?.links && app.path !== LINKS}{@render item('link', 'Shared links', () => app.go(LINKS))}{/if}
+    {#if app.path !== TRASH && !link}{@render item('trash', 'Trash', () => app.go(TRASH))}{/if}
+    {#if app.me?.mode === 'password'}{@render item('user', 'Account', () => (app.menu = { is: 'account' }), app.me?.user)}{/if}
     {#if app.folder?.total}<p style="padding-top:8px">{size(app.folder.free)} free of {size(app.folder.total)}</p>{/if}
     <p style="padding-top:8px"><a href="/licenses.txt" target="_blank">Source code and licenses</a></p>
   {:else if menu.is === 'sort'}
@@ -124,6 +129,7 @@
         {#if error}<p class="err" style="padding:0">{error}</p>{/if}
         <div class="acts2"><button class="btn primary" disabled={busy || !old || text.length < 8}>Change password</button></div>
       </form>
+      {#if app.me?.webdav}{@render item('copy', 'Copy the WebDAV address', () => { close(); void app.copy(location.origin + '/dav/', 'WebDAV address'); })}{/if}
       {@render item('out', 'Log out', () => app.logout())}
     {/if}
   {/if}

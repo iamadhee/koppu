@@ -13,7 +13,7 @@
   const MOVE = 'application/x-koppu';
   let el = $state<HTMLElement>(), width = $state(innerWidth), from = $state(0), to = $state(30);
 
-  const grid = $derived(app.grid && app.path !== '/');
+  const grid = $derived(app.grid && !app.top);
   const gap = $derived(app.wide ? 5 : 3);
   const cols = $derived(!grid ? 1 : app.wide ? Math.max(2, Math.floor((width + gap) / (158 + gap))) : Math.max(3, Math.floor(width / 130)));
   const pitch = $derived(grid ? Math.floor((width - gap * (cols - 1)) / cols) + gap : app.wide ? 42 : 62);
@@ -118,7 +118,7 @@
     if (held) { held = false; e.preventDefault(); return; }
     if (e.button || (app.wide && (e.metaKey || e.ctrlKey) && it[1])) return; // The browser opens a new tab.
     e.preventDefault();
-    if (app.path === '/') return app.openItem(it);
+    if (app.top) return app.openItem(it);
     if (e.metaKey || e.ctrlKey || e.shiftKey) return app.tie(i, e.shiftKey);
     if (app.sel.size && !app.wide) return app.tie(i);
     if (app.wide && !grid && !it[1] && app.cur !== i) { app.cur = i; return; } // In the list, the first click shows the preview.
@@ -131,7 +131,7 @@
 
   let over = $state(-1);
   function dragstart(e: DragEvent, it: Item) {
-    if (app.path === '/') { e.preventDefault(); return; }
+    if (app.top) { e.preventDefault(); return; }
     const names = app.sel.has(it[0]) ? [...app.sel] : [it[0]];
     e.dataTransfer!.setData(MOVE, JSON.stringify(names));
     e.dataTransfer!.effectAllowed = 'copyMove';
@@ -157,7 +157,7 @@
     if (names.length) void app.transfer(names, app.at(app.items[i]![0]), e.altKey);
   }
   const sub = (it: Item) =>
-    app.path === '/' ? '' : it[1] ? (it[4] ? `${many(it[4], 'item')}, ${size(it[2])}` : 'Empty') : `${size(it[2])}, ${date(it[3])}`;
+    app.top ? '' : it[1] ? (it[4] ? `${many(it[4], 'item')}, ${size(it[2])}` : 'Empty') : `${size(it[2])}, ${date(it[3])}`;
 </script>
 
 <div class="list" role="grid" aria-label={app.title} aria-rowcount={app.items.length} aria-multiselectable="true">
@@ -195,7 +195,7 @@
           {@const [a, b] = split(it[0])}
           <div class="row" class:on class:first={i === 0} class:last={i === app.items.length - 1} class:cursor={app.wide && i === app.cur} class:into={over === i} role="row" aria-rowindex={i + 1} aria-selected={on} tabindex="-1" data-i={i}
             draggable={app.wide} ondragstart={(e) => dragstart(e, it)} ondragover={(e) => dragover(e, i)} ondragleave={dragleave} ondrop={(e) => drop(e, i)}>
-            {#if app.path === '/'}<span class="hole"></span>{:else}
+            {#if app.top}<span class="hole"></span>{:else}
               <button class="hole" role="checkbox" aria-checked={on} aria-label="Select {it[0]}" onclick={(e) => app.tie(i, e.shiftKey)}><i></i></button>{/if}
             <Thumb item={it} dir={app.path} />
             <a class="name" aria-label={it[0]} href={it[1] ? app.href(app.at(it[0])) : app.href(app.path, it[0])} onclick={(e) => click(e, i)} onpointerenter={() => near(it)} onpointerdown={() => it[1] && app.ahead(app.at(it[0]))} draggable="false">
@@ -203,7 +203,7 @@
             </a>
             {#if app.wide}
               <span class="c">{size(it[2])}</span><span class="c d">{it[3] ? date(it[3]) : ''}</span>
-            {:else if app.path !== '/'}
+            {:else if !app.top}
               <button class="more" aria-label="Actions for {it[0]}" onclick={() => { app.cur = i; app.menu = { is: 'item', item: it }; }}><Icon n="more" /></button>
             {/if}
           </div>

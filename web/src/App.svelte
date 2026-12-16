@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { app, TRASH } from './lib/app.svelte';
+  import { link } from './lib/api';
+  import { app, LINKS, TRASH } from './lib/app.svelte';
   import { dropped, transfers } from './lib/transfers.svelte';
   import { kind, size } from './lib/format';
   import Dock from './parts/Dock.svelte';
@@ -7,6 +8,8 @@
   import Gate from './parts/Gate.svelte';
   import Head from './parts/Head.svelte';
   import Icon from './parts/Icon.svelte';
+  import Inbox from './parts/Inbox.svelte';
+  import Links from './parts/Links.svelte';
   import List from './parts/List.svelte';
   import Menus from './parts/Menus.svelte';
   import Peek from './parts/Peek.svelte';
@@ -18,7 +21,7 @@
   let main = $state<HTMLElement>(), drop = $state(false), depth = 0;
   void app.start();
 
-  const peek = $derived(app.wide && !app.grid && app.path !== TRASH && app.cur >= 0 && app.items[app.cur] && !app.items[app.cur]![1] ? app.items[app.cur] : undefined);
+  const peek = $derived(app.wide && !app.grid && !app.page && app.cur >= 0 && app.items[app.cur] && !app.items[app.cur]![1] ? app.items[app.cur] : undefined);
   const opened = $derived(app.open ? app.items.find((i) => i[0] === app.open) : undefined);
   $effect(() => {
     // A song plays in the small player, and the page stays open.
@@ -32,7 +35,7 @@
   function key(e: KeyboardEvent) {
     if (!app.me?.user) return;
     const mod = e.metaKey || e.ctrlKey, typing = (e.target as Element).matches?.('input,textarea,.cm-content');
-    if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); app.finding = !app.finding; return; }
+    if (mod && e.key.toLowerCase() === 'k' && !link) { e.preventDefault(); app.finding = !app.finding; return; }
     if (e.key === 'Escape') {
       if (app.menu) app.menu = undefined;
       else if (app.finding) app.finding = false;
@@ -54,7 +57,7 @@
       main?.focus({ preventScroll: true });
       return;
     }
-    if (e.key === '/') { e.preventDefault(); app.finding = true; }
+    if (e.key === '/' && !link) { e.preventDefault(); app.finding = true; }
     if ((e.key === 'Backspace' || e.key === 'ArrowLeft') && app.path !== app.home) { e.preventDefault(); app.go(app.path.slice(0, app.path.lastIndexOf('/')) || '/'); return; }
     if ((e.target as Element).matches?.('button,a')) return;
     const it = app.items[app.cur];
@@ -65,7 +68,7 @@
     if (app.write && e.key === 'Delete') void app.remove(app.sel.size ? [...app.sel] : [it[0]]);
   }
 
-  const files = (e: DragEvent) => app.write && !!e.dataTransfer?.types.includes('Files');
+  const files = (e: DragEvent) => app.add && !!e.dataTransfer?.types.includes('Files');
   async function onDrop(e: DragEvent) {
     depth = 0; drop = false;
     if (!files(e)) return;
@@ -74,7 +77,7 @@
     try { transfers.add(await dropped(e.dataTransfer!), to); } catch (x) { app.fail(x); }
   }
   function paste(e: ClipboardEvent) {
-    if (app.write && !app.menu && e.clipboardData?.files.length) transfers.add([...e.clipboardData.files].map((file) => ({ file })), app.path);
+    if (app.add && !app.menu && e.clipboardData?.files.length) transfers.add([...e.clipboardData.files].map((file) => ({ file })), app.path);
   }
 </script>
 
@@ -84,18 +87,20 @@
 {#if !app.me?.user}
   {#if app.me || app.error}<Gate />{/if}
 {:else}
-  <div class="app" class:peeking={!!peek}>
-    {#if app.wide}<Rail />{/if}
+  <div class="app" class:peeking={!!peek} class:guest={!!link}>
+    {#if app.wide && !link}<Rail />{/if}
     <main bind:this={main} tabindex="-1">
       <Head />
       {#if app.path === TRASH}<Trash />
+      {:else if app.path === LINKS}<Links />
+      {:else if app.blind}<Inbox />
       {:else if app.error && !app.listing}
         <div class="empty"><p>{app.error}</p><button class="btn primary" onclick={() => app.refresh()}>Try again</button></div>
       {:else}
         {#if app.error}<p class="note">{app.error} This list can be old.</p>{/if}
         {#if app.listing && !app.items.length && !transfers.all.some((t) => t.dir === app.path)}
-          <div class="empty"><p>{app.write ? (app.wide ? 'Drop files here, or add them from this device.' : 'Add files from this device.') : 'This folder is empty.'}</p>
-            {#if app.write}<button class="btn primary" onclick={() => (app.menu = { is: 'add' })}><Icon n="plus" />Add files</button>{/if}</div>
+          <div class="empty"><p>{app.add ? (app.wide ? 'Drop files here, or add them from this device.' : 'Add files from this device.') : 'This folder is empty.'}</p>
+            {#if app.add}<button class="btn primary" onclick={() => (app.menu = { is: 'add' })}><Icon n="plus" />Add files</button>{/if}</div>
         {:else}<List scroller={main} />{/if}
       {/if}
     </main>

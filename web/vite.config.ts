@@ -7,5 +7,5 @@ export default defineConfig({
   plugins: [svelte()],
   build: { target: 'es2023', outDir: 'dist', emptyOutDir: true, modulePreload: { polyfill: false }, chunkSizeWarningLimit: 2000 },
   worker: { format: 'es' },
-  server: { proxy: { '/api': server, '/raw': server } },
+  server: { proxy: { '/api': server, '/raw': server, '/dav': server } },
 });

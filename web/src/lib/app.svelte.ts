@@ -1,14 +1,15 @@
 import { tick } from 'svelte';
-import { api, ApiError, rawURL, whenLoggedOut, zipURL, type Item, type Job, type Listing, type Me } from './api';
-import { base, join, many, order, parent, type Sort } from './format';
+import { api, ApiError, link, rawURL, ROOT, whenLoggedOut, zipURL, type Item, type Job, type Listing, type Me } from './api';
+import { base, join, kindOf, many, order, parent, type Sort } from './format';
 import { transfers } from './transfers.svelte';
 
 export type Menu =
   | { is: 'add' } | { is: 'item'; item: Item } | { is: 'ladder' } | { is: 'rename'; item: Item } | { is: 'folder' } | { is: 'move'; copy: boolean; names: string[] }
-  | { is: 'transfers' } | { is: 'account' } | { is: 'sort' } | { is: 'confirm'; title: string; text: string; yes: string; run: () => void };
+  | { is: 'share'; item: Item } | { is: 'transfers' } | { is: 'account' } | { is: 'sort' } | { is: 'confirm'; title: string; text: string; yes: string; run: () => void };
 type Toast = { text: string; undo?: () => void; bad?: boolean };
 
 export const TRASH = '/~trash';
+export const LINKS = '/~links';
 const store = {
   get: <T>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? '') as T; } catch { return d; } },
   set: (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
@@ -44,11 +45,19 @@ class App {
   folders = $derived(this.me?.folders ?? []);
   /** With one folder, that folder is the start page. */
   home = $derived(this.folders.length === 1 ? '/' + this.folders[0]!.name : '/');
-  grid = $derived(this.grids[this.path] ?? this.#photos());
+  grid = $derived(this.grids[ROOT + this.path] ?? this.#photos());
   chosen = $derived(this.items.filter((i) => this.sel.has(i[0])));
   folder = $derived(this.folders.find((f) => f.name === this.path.split('/')[1]));
-  write = $derived(this.path !== '/' && this.path !== TRASH && !!this.listing?.write);
-  title = $derived(this.path === '/' ? 'Koppu' : this.path === TRASH ? 'Trash' : base(this.path));
+  /** This page shows the configured folders. A visitor with a link has no such page. */
+  top = $derived(this.path === '/' && !link);
+  /** This page is not a folder. */
+  page = $derived(this.path === TRASH || this.path === LINKS);
+  write = $derived(!link && !this.top && !this.page && !!this.listing?.write);
+  /** The user can add files. A visitor can possibly add files, but not change them. */
+  add = $derived(link ? !!this.listing?.write : this.write);
+  /** The visitor can only add files, and does not see the files. */
+  blind = $derived(this.me?.link?.access === 'add');
+  title = $derived(this.top ? 'Koppu' : this.path === '/' ? this.me?.link?.name ?? '' : this.path === TRASH ? 'Trash' : this.path === LINKS ? 'Shared links' : base(this.path));
 
   #photos(): boolean {
     const f = this.items.filter((i) => !i[1]).slice(0, 60);
@@ -66,7 +75,8 @@ class App {
     this.me = me; this.error = '';
     if (!me.user) return;
     this.#route();
-    this.#events();
+    if (!link) this.#events();
+    else if (!me.link!.dir && !this.open && kindOf(me.link!.name) !== 'audio') this.view(me.link!.name); // A link to one file shows this file.
     transfers.loggedIn();
   }
 
@@ -74,15 +84,15 @@ class App {
 
   #route() {
     let p = '/';
-    try { p = decodeURIComponent(location.pathname).replace(/(.)\/+$/, '$1'); } catch { /* a broken address */ }
-    if (p === '/') p = this.home;
+    try { p = decodeURIComponent(location.pathname.slice(ROOT.length)).replace(/(.)\/+$/, '$1'); } catch { /* a broken address */ }
+    if (!p || p === '/') p = this.home;
     const open = new URLSearchParams(location.search).get('open') ?? '';
     this.menu = undefined; this.finding = false;
     this.open = open;
     if (p !== this.path || !this.listing) this.#show(p);
   }
   href(p: string, open = '') {
-    return (p === this.home ? '/' : p.split('/').map(encodeURIComponent).join('/')) + (open ? '?open=' + encodeURIComponent(open) : '');
+    return (p === this.home ? ROOT || '/' : ROOT + p.split('/').map(encodeURIComponent).join('/')) + (open ? '?open=' + encodeURIComponent(open) : '');
   }
   go(p: string, at = '') {
     if (p === this.path && !at) { this.scrollTo?.(0); return; }
@@ -118,7 +128,7 @@ class App {
   step = 1;
 
   async #get(p: string, signal?: AbortSignal): Promise<Listing> {
-    const l = p === '/' ? { write: false, ready: true, items: this.folders.map((f): Item => [f.name, 1, f.total - f.free, 0, -1, '']) } : await api.list(p, signal);
+    const l = p === '/' && !link ? { write: false, ready: true, items: this.folders.map((f): Item => [f.name, 1, f.total - f.free, 0, -1, '']) } : await api.list(p, signal);
     this.#cache.delete(p);
     this.#cache.set(p, l);
     if (this.#cache.size > 40) this.#cache.delete(this.#cache.keys().next().value!);
@@ -127,7 +137,7 @@ class App {
   /** Read the directory again. The page shows the old list until the new one arrives. */
   async refresh() {
     const p = this.path;
-    if (p === TRASH) return;
+    if (this.page) return;
     this.#load?.abort();
     const c = (this.#load = new AbortController());
     this.loading = !this.listing;
@@ -190,7 +200,7 @@ class App {
     this.sort = { by, dir: this.sort.by === by ? (-this.sort.dir as 1 | -1) : by === 'name' ? 1 : -1 };
     store.set('sort', this.sort);
   }
-  setGrid(g: boolean) { this.grids = { ...this.grids, [this.path]: g }; store.set('grids', this.grids); }
+  setGrid(g: boolean) { this.grids = { ...this.grids, [ROOT + this.path]: g }; store.set('grids', this.grids); }
   theme() {
     this.dark = !this.dark;
     document.documentElement.dataset.theme = this.dark ? 'dark' : 'light';
@@ -204,6 +214,18 @@ class App {
     this.toast = { text, undo, bad };
     clearTimeout(this.#toast);
     this.#toast = setTimeout(() => (this.toast = undefined), undo ? 9000 : 5000);
+  }
+  async copy(text: string, what: string) {
+    try { await navigator.clipboard.writeText(text); } catch {
+      // Without HTTPS, the browser has only this old way.
+      const t = document.createElement('textarea');
+      t.value = text; t.style.position = 'fixed';
+      document.body.append(t); t.select();
+      const ok = document.execCommand('copy');
+      t.remove();
+      if (!ok) return this.say(text);
+    }
+    this.say(`${what} copied`);
   }
   fail(e: unknown) { if ((e as ApiError).code !== 'login') this.say((e as Error).message, undefined, true); }
   at(n: string) { return join(this.path, n); }

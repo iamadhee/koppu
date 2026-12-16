@@ -4,7 +4,7 @@
 import { createXXHash64, type IHasher } from 'hash-wasm';
 
 export type Add = { id: number; file: File; dir: string; name: string };
-export type ToWorker = { add: Add[] } | { cancel: number } | { online: true } | { login: true };
+export type ToWorker = { add: Add[]; api: string } | { cancel: number } | { online: true } | { login: true };
 export type State = 'wait' | 'run' | 'offline' | 'done' | 'error';
 export type FromWorker = { id: number; sent: number; state: State; error?: string; path?: string }[];
 
@@ -15,7 +15,7 @@ type Task = Add & { sent: number; state: State; error?: string; path?: string; s
 
 const tasks = new Map<number, Task>();
 const queue: Task[] = [];
-let slots = 0, hash: Promise<IHasher> | undefined, dirty = new Set<Task>();
+let api = '/api', slots = 0, hash: Promise<IHasher> | undefined, dirty = new Set<Task>();
 let wake: (() => void)[] = [];
 
 const report = (t: Task) => dirty.add(t);
@@ -28,6 +28,7 @@ setInterval(() => {
 onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
   if ('add' in m) {
+    api = m.api;
     for (const a of m.add) {
       const t: Task = { ...a, sent: 0, state: 'wait', stop: new AbortController(), part: 0, todo: [], busy: 0, opening: false };
       tasks.set(a.id, t);
@@ -38,7 +39,7 @@ onmessage = (e: MessageEvent<ToWorker>) => {
     if (t) {
       t.stop.abort();
       remove(t);
-      if (t.up) void fetch('/api/uploads/' + t.up, { method: 'DELETE' }).catch(() => {});
+      if (t.up) void fetch(`${api}/uploads/${t.up}`, { method: 'DELETE' }).catch(() => {});
     }
   } else { // The connection or the login is available again.
     wake.forEach((f) => f());
@@ -128,12 +129,12 @@ async function work(t: Task) {
   const q = new URLSearchParams({ dir: t.dir, name: t.name, mtime: String(t.file.lastModified) });
   if (t.file.size <= SMALL) {
     remove2(t);
-    const r = await send(t, 'PUT', '/api/file?' + q, [0, t.file.size]);
+    const r = await send(t, 'PUT', `${api}/file?${q}`, [0, t.file.size]);
     return finish(t, (await r.json()).path);
   }
   if (t.up === undefined) {
     t.opening = true;
-    const r = await send(t, 'POST', '/api/uploads', JSON.stringify({ dir: t.dir, name: t.name, size: t.file.size, mtime: t.file.lastModified }));
+    const r = await send(t, 'POST', api + '/uploads', JSON.stringify({ dir: t.dir, name: t.name, size: t.file.size, mtime: t.file.lastModified }));
     const u = (await r.json()) as { id: string; part: number; have: string };
     t.up = u.id; t.part = u.part; t.sent = 0; t.todo = [];
     for (let i = 0; i < u.have.length; i++) {
@@ -148,7 +149,7 @@ async function work(t: Task) {
   const n = t.todo.shift()!;
   t.busy++;
   const from = n * t.part, to = Math.min(t.file.size, from + t.part);
-  await send(t, 'PUT', `/api/uploads/${t.up}/${n}`, [from, to]);
+  await send(t, 'PUT', `${api}/uploads/${t.up}/${n}`, [from, to]);
   t.busy--;
   t.sent += to - from;
   report(t);
@@ -160,7 +161,7 @@ function remove2(t: Task) { queue.splice(queue.indexOf(t), 1); }
 
 async function end(t: Task) {
   t.opening = true; // No other slot can take this file now.
-  const r = await send(t, 'POST', '/api/uploads/' + t.up);
+  const r = await send(t, 'POST', `${api}/uploads/${t.up}`);
   finish(t, (await r.json()).path);
 }
 

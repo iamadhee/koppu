@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { rawURL, thumbURL, type Item } from '../lib/api';
+  import { link, rawURL, thumbURL, type Item } from '../lib/api';
   import { app } from '../lib/app.svelte';
   import { dateTime, hasThumb, kind, size } from '../lib/format';
   import Icon from './Icon.svelte';
@@ -24,9 +24,10 @@
     {:else}<Icon n={k === 'markdown' ? 'text' : k} />{/if}
   </div>
   <h2>{item[0]}</h2>
-  <dl><dt>Size</dt><dd>{size(item[2])}</dd><dt>Changed</dt><dd>{dateTime(item[3])}</dd><dt>Folder</dt><dd>{app.path.slice(1).replaceAll('/', ' / ')}</dd></dl>
+  <dl><dt>Size</dt><dd>{size(item[2])}</dd><dt>Changed</dt><dd>{dateTime(item[3])}</dd><dt>Folder</dt><dd>{(app.path === '/' ? app.title : app.path.slice(1)).replaceAll('/', ' / ')}</dd></dl>
   <div class="acts">
     <button class="btn primary" onclick={() => app.view(item[0])}>{k === 'video' || k === 'audio' ? 'Play' : 'Open'}</button>
     <button class="btn" onclick={() => app.download([item[0]])}>Download</button>
+    {#if app.me?.links && !link}<button class="btn" onclick={() => (app.menu = { is: 'share', item })}>Share</button>{/if}
   </div>
 </aside>

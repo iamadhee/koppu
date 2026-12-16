@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api } from '../lib/api';
-  import { app, TRASH } from '../lib/app.svelte';
+  import { app, LINKS, TRASH } from '../lib/app.svelte';
   import { base, left, size } from '../lib/format';
   import { transfers } from '../lib/transfers.svelte';
   import type { IconName } from '../lib/icons';
@@ -16,6 +16,7 @@
   const places = $derived<[string, string, IconName][]>([
     [one ? one.name : 'All folders', app.home, 'home'],
     ...(one ? subs.map((n): [string, string, IconName] => [n, `/${one.name}/${n}`, pick(n)]) : app.folders.map((f): [string, string, IconName] => [f.name, '/' + f.name, 'folder'])),
+    ...(app.me?.links ? [['Shared links', LINKS, 'link'] as [string, string, IconName]] : []),
     ['Trash', TRASH, 'trash'],
   ]);
   const pick = (n: string): IconName => (/photo|picture|image|camera/i.test(n) ? 'image' : /movie|video|film/i.test(n) ? 'video' : /music|audio|song/i.test(n) ? 'audio' : /doc/i.test(n) ? 'doc' : 'folder');
