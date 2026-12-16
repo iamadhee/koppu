@@ -19,6 +19,8 @@ The name is the Tamil word for "file" (கோப்பு).
 - **Uploads** files and folders of any size. After a connection drop, it continues from the same point.
 - **Finds** a file in milliseconds, also with a million files.
 - **Deletes** to a trash. You can undo it for 30 days.
+- **Shares** a file or a folder with a link. The link can have a password and an end date, and it can let visitors add files.
+- **Connects** to the file manager of your computer, and to other programs, with WebDAV.
 - **Separates users.** Each user gets access to only the folders that you select.
 - **Stays small.** It is one program, and it uses about 10 MB of memory. See the [measurements](docs/performance.md).
 
@@ -49,11 +51,33 @@ Koppu must have HTTPS for the app on the home screen and for long uploads on a p
 | `KOPPU_DATA` | Directory for users, sessions and thumbnails | Docker: `/data` |
 | `KOPPU_LISTEN` | Address and port | `:8080` |
 | `KOPPU_AUTH` | `password`, or `none` to turn the login off. Read [Security](SECURITY.md) first. | `password` |
+| `KOPPU_SHARE_LINKS` | `off` to turn off the share links | `on` |
+| `KOPPU_WEBDAV` | `off` to turn off WebDAV | `on` |
 | `KOPPU_CONFIG` | Path of a configuration file | `koppu.yaml`, if it exists |
 
 Add more users with the command line:
 
     docker compose exec koppu /koppu user add NAME Files=rw Photos=r
+
+### Share links
+
+Select a file or a folder, and then select **Share**. A link works only for a person who can reach your server. If your server is in a VPN, a person outside the VPN cannot open the link.
+
+A link has the access of the user who made it. It stops if you remove the user, or if the user loses the access to the folder. The page **Shared links** shows all links, and you can stop them there.
+
+### WebDAV
+
+Use the address `https://YOUR-SERVER/dav/` with your name and password.
+
+| Program | How to connect |
+|---|---|
+| macOS | In the Finder: **Go**, **Connect to Server** |
+| Windows | In the Explorer: **Map network drive**. Windows needs HTTPS. |
+| rclone | `rclone config`, type `webdav`, vendor `owncloud`. This vendor setting keeps the time of the files. |
+
+If a program replaces or deletes a file, the old version goes to the trash. Large files that change each day can thus use much space.
+
+Tested with the macOS file system, rclone and the litmus test suite. Windows is not tested yet.
 
 ### Behind a proxy
 
@@ -70,11 +94,12 @@ trash_days: 30
 auth:
   proxy:
     trusted: ["172.16.0.0/12"] # The address or the network of the proxy.
+share_links: true
+webdav: true
 ```
 
 ## Not in this version
 
-- WebDAV and share links
 - A page to manage users (use the command line)
 - Conversion of video formats that the browser cannot play
 

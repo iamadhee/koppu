@@ -54,6 +54,9 @@ The benchmark measures each target. A change that misses a target does not pass.
 - Accounts, sessions and folder access
 - Viewers: photos, video that the browser can play, music, PDF, text, code, Markdown
 - Login with a password, with the identity header of a trusted proxy, or off
+- Share links with a password and an end date, and links to add files
+- WebDAV
+- Public release as a preview
 
 ### 0.2
 - Video that the browser cannot play: repackage first, convert only if necessary
@@ -61,14 +64,12 @@ The benchmark measures each target. A change that misses a target does not pass.
 
 ### 0.3
 - CSV, Excel, Word, archives, e-books, HEIC and RAW
-- WebDAV
 - Login with a passkey and with OIDC
-- Share links with a password and an end date, and upload links
 
 ### 0.4
 - Android share menu
 - PowerPoint (optional part), 3D models, fonts, JSON, SQLite
-- User management screens, documentation, public release
+- User management screens, documentation
 
 ## Not included
 - File editing
@@ -81,3 +82,5 @@ The benchmark measures each target. A change that misses a target does not pass.
 - HTML and SVG files open in an isolated frame without scripts.
 - The app trusts identity headers only from a configured proxy address.
 - An upload has a temporary name until it is complete and checked.
+- A share link has its own routes, and opens its folder as a separate root. It has at most the access of the user who made it.
+- WebDAV puts the old version of a replaced file in the trash.
