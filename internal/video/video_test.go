@@ -282,7 +282,7 @@ func TestPartHasItsTime(t *testing.T) {
 		for _, n := range []int{len(starts) - 2, 3, 1} {
 			id := fmt.Sprint(o, n)
 			tr := readTracks(box(part(t, m, id, f, o, -1), "moov"))
-			at, ok := tr.fix(box(part(t, m, id, f, o, n), "moof"))
+			at, _, ok := tr.fix(box(part(t, m, id, f, o, n), "moof"))
 			if !ok || math.Abs(at-starts[n]) > 0.043 {
 				t.Errorf("%+v: part %d starts at %.4f, not %.3f", o, n, at, starts[n])
 			}
@@ -429,4 +429,25 @@ func FuzzLists(f *testing.F) {
 		readTracks(b)
 		tracks{video: 1, unit: map[uint32]float64{1: 1000}}.fix(bytes.Clone(b))
 	})
+}
+
+// A client that goes away must not break the request of the next client.
+func TestFrameAfterACancel(t *testing.T) {
+	m, f := tool(t), film(t, "a.mkv")
+	var g sync.WaitGroup
+	for k := range 12 {
+		g.Go(func() {
+			f := again(f)
+			defer f.Close()
+			ctx, stop := context.WithCancel(t.Context())
+			if k%2 == 0 {
+				time.AfterFunc(time.Duration(k*5)*time.Millisecond, stop)
+			}
+			defer stop()
+			if _, err := m.Frame(ctx, f, 20); err != nil && k%2 == 1 {
+				t.Errorf("request %d: %v", k, err)
+			}
+		})
+	}
+	g.Wait()
 }

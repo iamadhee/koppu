@@ -78,13 +78,13 @@ func (s *Server) sendList(w http.ResponseWriter, r *http.Request, list []store.E
 		b = append(b, ']')
 	}
 	b = append(b, "]}"...)
-	return send(w, r, b)
+	return send(w, r, "application/json", b)
 }
 
 var gz = sync.Pool{New: func() any { g, _ := gzip.NewWriterLevel(nil, gzip.BestSpeed); return g }}
 
-func send(w http.ResponseWriter, r *http.Request, b []byte) error {
-	w.Header().Set("Content-Type", "application/json")
+func send(w http.ResponseWriter, r *http.Request, kind string, b []byte) error {
+	w.Header().Set("Content-Type", kind)
 	if len(b) < 2000 || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
 		_, err := w.Write(b)
 		return err
@@ -180,7 +180,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u *auth.User) er
 	if err != nil {
 		return err
 	}
-	return send(w, r, b)
+	return send(w, r, "application/json", b)
 }
 
 func (s *Server) thumb(w http.ResponseWriter, r *http.Request, u *auth.User) error {

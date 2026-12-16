@@ -29,8 +29,8 @@ type Options struct {
 }
 
 const (
-	copyPart    = 6.0 // seconds in one part, if the picture does not change
-	convertPart = 4.0
+	copyPart    = 6.0  // seconds in one part, if the picture does not change
+	convertPart = 2.0  // A short part lets the film start early.
 	ahead       = 30.0 // the server makes this number of seconds before the player needs them
 	behind      = 3    // the number of old parts that stay on the disk
 	idle        = time.Minute
@@ -498,7 +498,7 @@ func (s *stream) read(ctx context.Context, r *run, in io.Reader) error {
 	var head bytes.Buffer
 	var t tracks
 	var out *os.File
-	now, skip := -1, true
+	now, skip, last := -1, true, false // last is true if no other fragment comes for this part.
 	defer func() {
 		if out != nil {
 			out.Close()
@@ -541,9 +541,14 @@ func (s *stream) read(ctx context.Context, r *run, in io.Reader) error {
 			if _, err := io.ReadFull(b, moof); err != nil {
 				return err
 			}
-			at, ok := t.fix(moof[8:])
+			at, to, ok := t.fix(moof[8:])
+			last = false
 			if ok {
 				n := s.index(at)
+				if n == now && out == nil { // This part is already complete.
+					n = min(n+1, len(s.starts)-1)
+				}
+				last = n+1 < len(s.starts) && to >= s.starts[n+1]-0.1
 				if skip = n < r.from; !skip && n != now {
 					if err := s.finish(r, out, now); err != nil {
 						return err
@@ -554,18 +559,24 @@ func (s *stream) read(ctx context.Context, r *run, in io.Reader) error {
 					now = n
 				}
 			}
-			if !skip {
+			if !skip && out != nil {
 				if _, err := out.Write(moof); err != nil {
 					return err
 				}
 			}
 		default:
 			to := io.Discard
-			if kind == "mdat" && !skip {
+			if kind == "mdat" && !skip && out != nil {
 				to = out
 			}
 			if _, err := io.CopyN(to, b, size); err != nil {
 				return err
+			}
+			if kind == "mdat" && !skip && last && out != nil {
+				if err := s.finish(r, out, now); err != nil {
+					return err
+				}
+				out = nil
 			}
 		}
 	}
@@ -575,7 +586,7 @@ func (s *stream) read(ctx context.Context, r *run, in io.Reader) error {
 func (s *stream) index(t float64) int {
 	slack := 0.01 // MKV files have times in milliseconds.
 	if s.opt.Height > 0 {
-		slack = convertPart / 2 // The first picture can be some milliseconds before or after the start.
+		slack = convertPart / 4 // The first picture can be some milliseconds before or after the start.
 	}
 	return max(0, sort.Search(len(s.starts), func(n int) bool { return s.starts[n] > t+slack })-1)
 }
@@ -687,9 +698,9 @@ func readTracks(moov []byte) tracks {
 	return t
 }
 
-// fix gives the start time of the picture in a fragment. The first sound of a film can
+// fix gives the times where the picture of a fragment starts and ends. The first sound of a film can
 // start some milliseconds before 0. A browser cannot read such a time, so it becomes 0.
-func (t tracks) fix(moof []byte) (at float64, ok bool) {
+func (t tracks) fix(moof []byte) (at, end float64, ok bool) {
 	boxes(moof, func(kind string, b []byte) {
 		tfhd, tfdt := box(b, "tfhd"), box(b, "tfdt")
 		if kind != "traf" || len(tfhd) < 8 || len(tfdt) < 8 {
@@ -703,28 +714,66 @@ func (t tracks) fix(moof []byte) (at float64, ok bool) {
 			}
 		}
 		if id := binary.BigEndian.Uint32(tfhd[4:]); id == t.video {
-			at, ok = float64(v+first(box(b, "trun")))/t.unit[id], true
+			trun := box(b, "trun")
+			at, ok = float64(v+first(trun))/t.unit[id], true
+			end = at + float64(duration(tfhd, trun))/t.unit[id]
 		}
 	})
-	return at, ok
+	return at, end, ok
+}
+
+// The fields of one picture in a list of pictures (trun). The bits tell which fields exist.
+const (
+	hasOffset, hasFirst            = 0x1, 0x4
+	hasDuration, hasSize, hasFlags = 0x100, 0x200, 0x400
+	hasDelay                       = 0x800
+)
+
+// rows gives the flags of the list, the length of one row, and the rows.
+func rows(trun []byte) (flags uint32, width int, b []byte) {
+	if len(trun) < 8 {
+		return 0, 0, nil
+	}
+	flags, b = binary.BigEndian.Uint32(trun), trun[8:]
+	for _, f := range []uint32{hasOffset, hasFirst} {
+		if flags&f != 0 {
+			b = b[min(4, len(b)):]
+		}
+	}
+	for _, f := range []uint32{hasDuration, hasSize, hasFlags, hasDelay} {
+		if flags&f != 0 {
+			width += 4
+		}
+	}
+	return flags, width, b
 }
 
 // first gives the delay between the decoding and the display of the first picture.
 func first(trun []byte) int64 {
-	if len(trun) < 8 {
+	flags, w, b := rows(trun)
+	if flags&hasDelay == 0 || len(b) < w {
 		return 0
 	}
-	flags, at := binary.BigEndian.Uint32(trun), 8
-	if flags&0x800 == 0 {
-		return 0
-	}
-	for _, f := range []uint32{0x1, 0x4, 0x100, 0x200, 0x400} { // the fields before the delay
-		if flags&f != 0 {
-			at += 4
+	return int64(int32(binary.BigEndian.Uint32(b[w-4:])))
+}
+
+// duration adds the durations of all pictures in a fragment.
+func duration(tfhd, trun []byte) (sum int64) {
+	flags, w, b := rows(trun)
+	if flags&hasDuration == 0 {
+		h, at := binary.BigEndian.Uint32(tfhd), 8
+		for _, f := range []uint32{0x1, 0x2} { // the fields before the usual duration
+			if h&f != 0 {
+				at += map[uint32]int{0x1: 8, 0x2: 4}[f]
+			}
 		}
+		if h&0x8 == 0 || len(tfhd) < at+4 || len(trun) < 8 {
+			return 0
+		}
+		return int64(binary.BigEndian.Uint32(trun[4:])) * int64(binary.BigEndian.Uint32(tfhd[at:]))
 	}
-	if len(trun) < at+4 {
-		return 0
+	for ; len(b) >= w; b = b[w:] {
+		sum += int64(binary.BigEndian.Uint32(b))
 	}
-	return int64(int32(binary.BigEndian.Uint32(trun[at:])))
+	return sum
 }

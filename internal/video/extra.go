@@ -2,6 +2,7 @@ package video
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,14 +12,18 @@ import (
 // once does a piece of work one time, also if many requests need it.
 func (m *Maker) once(ctx context.Context, name string, f func() error) error {
 	m.mu.Lock()
-	if c := m.work[name]; c != nil {
+	for m.work[name] != nil {
+		c := m.work[name]
 		m.mu.Unlock()
 		select {
 		case <-c.done:
-			return c.err
+			if !errors.Is(c.err, context.Canceled) {
+				return c.err
+			}
 		case <-ctx.Done():
 			return ctx.Err()
 		}
+		m.mu.Lock() // The first client went away before the end, so do the work again.
 	}
 	c := &call{done: make(chan struct{})}
 	m.work[name] = c
@@ -59,6 +64,12 @@ func (m *Maker) Subs(ctx context.Context, f *os.File, index int) (string, error)
 	return out, m.once(ctx, "subs "+key, func() error {
 		if fresh(out) {
 			return nil
+		}
+		select { // This reads complete films, so only some at the same time.
+		case m.reads <- struct{}{}:
+			defer func() { <-m.reads }()
+		case <-ctx.Done():
+			return ctx.Err()
 		}
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
@@ -125,7 +136,7 @@ func (m *Maker) Frame(ctx context.Context, f *os.File, at float64) (string, erro
 		}
 		c, stop := context.WithTimeout(ctx, 15*time.Second)
 		defer stop()
-		b, err := m.command(c, f, m.ffmpeg, append(input("-threads", "2", "-skip_frame", "nokey", "-noaccurate_seek", "-ss", fmt.Sprint(at)), "-nostdin",
+		b, err := m.command(c, f, m.ffmpeg, append(input("-threads", "4", "-thread_type", "slice", "-skip_loop_filter", "all", "-skip_frame", "nokey", "-noaccurate_seek", "-ss", fmt.Sprint(at)), "-nostdin",
 			"-map", fmt.Sprint("0:", i.Video.Index), "-frames:v", "1", "-vf", "scale=w='trunc(320*min(1,iw*sar/ih)/2)*2':h=-2,setsar=1", "-q:v", "5", "-f", "mjpeg", "pipe:1")...).Output()
 		if ctx.Err() != nil {
 			return ctx.Err()

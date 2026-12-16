@@ -92,9 +92,7 @@ func (s *Server) videoList(w http.ResponseWriter, r *http.Request, v viewer) err
 	if err != nil {
 		return err
 	}
-	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	w.Write(b)
-	return nil
+	return send(w, r, "application/vnd.apple.mpegurl", b)
 }
 
 func (s *Server) videoPart(w http.ResponseWriter, r *http.Request, v viewer) error {
