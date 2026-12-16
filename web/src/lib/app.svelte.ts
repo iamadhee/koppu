@@ -76,7 +76,7 @@ class App {
     if (!me.user) return;
     this.#route();
     if (!link) this.#events();
-    else if (!me.link!.dir && !this.open && kindOf(me.link!.name) !== 'audio') this.view(me.link!.name); // A link to one file shows this file.
+    else if (!me.link!.dir && !this.open && kindOf(me.link!.name) !== 'audio') this.view(me.link!.name, true); // A link to one file shows this file.
     transfers.loggedIn();
   }
 
@@ -101,7 +101,9 @@ class App {
     this.#show(p, at);
   }
   view(n: string, replace = false) {
-    history[replace ? 'replaceState' : 'pushState']({ view: true }, '', this.href(this.path, n));
+    // A replaced entry keeps its state. Only an entry that this page added has a list behind it.
+    if (replace) history.replaceState(history.state, '', this.href(this.path, n));
+    else history.pushState({ view: true }, '', this.href(this.path, n));
     this.open = n;
   }
   close() {

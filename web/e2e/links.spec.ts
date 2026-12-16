@@ -89,14 +89,18 @@ test('a link with a password', async ({ page, dir, visitor }) => {
   await expect(row(visitor, 'notes.md')).toBeVisible();
 });
 
-test('a link to one file opens the file', async ({ page, dir, visitor }) => {
+test('a link to one file opens the file', async ({ page, dir, wide, visitor }) => {
   const link = await make(page, `${dir}/trip/plan.txt`);
   await visitor.goto(link);
   await expect(visitor.getByRole('dialog', { name: 'plan.txt' })).toContainText('the plan');
   const d = visitor.getByRole('dialog').getByRole('link', { name: 'Download' });
   expect(await (await visitor.request.get((await d.getAttribute('href'))!)).text()).toBe('the plan');
+  await visitor.getByRole('button', { name: 'Close' }).click();
+  await expect(visitor.getByRole('dialog')).toHaveCount(0);
+  await expect(visitor).toHaveURL(link);
+  await visitor.getByRole('link', { name: 'plan.txt', exact: true })[wide ? 'dblclick' : 'click']();
+  await expect(visitor.getByRole('dialog', { name: 'plan.txt' })).toBeVisible();
   await visitor.goBack();
-  await expect(row(visitor, 'plan.txt')).toBeVisible();
   await expect(visitor.getByRole('dialog')).toHaveCount(0);
 });
 

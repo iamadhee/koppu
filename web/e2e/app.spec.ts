@@ -117,6 +117,14 @@ test('photos: grid, next picture and close with the back button', async ({ page 
   await page.goBack();
   await expect(page.locator('.view')).toHaveCount(0);
   await expect(page).toHaveURL('/Files/Photos');
+  // The address of a picture has no list behind it. Close must not leave Koppu.
+  await page.goto('/Files/Photos?open=IMG_4201.jpg');
+  await expect(page.locator('.view .bar')).toContainText('IMG_4201.jpg');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.view .bar')).toContainText('IMG_4202.jpg');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('.view')).toHaveCount(0);
+  await expect(page).toHaveURL('/Files/Photos');
 });
 
 test('video plays, and a bad video gives a download', async ({ page, wide }) => {
