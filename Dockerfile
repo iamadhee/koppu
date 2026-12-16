@@ -1,4 +1,4 @@
-# Two images: "standard" has ffmpeg for video thumbnails, "small" has only Koppu.
+# Two images: "standard" has ffmpeg for videos, "small" has only Koppu.
 FROM --platform=$BUILDPLATFORM node:26-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./

@@ -21,6 +21,25 @@ A real Chrome on the server uploaded a 7.6 GB film at 424 MB/s, without a networ
 
 Wi-Fi speed changes all the time, so a difference of some percent has no meaning.
 
+## Films
+
+Measured with version 0.2 and one film: 4K, HEVC 10 bit, 2 h 38 min, 7.6 GB, MKV. The time is from the click to the moving picture, through Wi-Fi.
+
+| Way | Start | Jump |
+|---|---|---|
+| The browser plays the file (Chrome) | 0.8 s | 0.8 to 1.2 s |
+| New container, the same picture (Chrome) | 0.9 s | 1.5 to 1.8 s |
+| Conversion to 1080p (Firefox) | 3.1 s | 3.2 to 3.8 s |
+
+| Work of the server | Time |
+|---|---|
+| Read the tracks of the film | 0.1 s |
+| Make one preview picture | 0.2 to 0.3 s |
+| Read all 8 subtitle tracks, one time for each film | 9 s |
+| Convert 1 minute to 1080p, without a graphics card | 17 s |
+
+A film with 90 Mbit/s plays too. The player then keeps less of the film in memory.
+
 ## Against other apps
 
 One computer, no network, the same files, the same `curl` commands. Each app had its default settings and no login.

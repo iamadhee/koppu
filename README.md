@@ -4,7 +4,7 @@ Koppu is a fast file browser for your own server. Use it on a phone or a desktop
 
 The name is the Tamil word for "file" (கோப்பு).
 
-**Status:** version 0.1, a preview. Do not make it available on the internet yet. Use it in your home network or through a VPN.
+**Status:** version 0.2, a preview. Do not make it available on the internet yet. Use it in your home network or through a VPN.
 
 ![Koppu on a desktop: folders, a video and a photo as tiles](docs/images/desktop.webp)
 
@@ -16,6 +16,7 @@ The name is the Tamil word for "file" (கோப்பு).
 ## What it does
 
 - **Opens** photos, video, music, PDF, Markdown, text and code in the browser.
+- **Plays** films on a phone and a desktop, with subtitles, sound tracks, chapters and preview pictures. The film continues at the same place on each device.
 - **Uploads** files and folders of any size. After a connection drop, it continues from the same point.
 - **Finds** a file in milliseconds, also with a million files.
 - **Deletes** to a trash. You can undo it for 30 days.
@@ -24,7 +25,21 @@ The name is the Tamil word for "file" (கோப்பு).
 - **Separates users.** Each user gets access to only the folders that you select.
 - **Stays small.** It is one program, and it uses about 10 MB of memory. See the [measurements](docs/performance.md).
 
-Koppu does not change video files. If your browser cannot play a format, Koppu offers the download.
+## Films
+
+Koppu never changes your files. For each film, it uses the first way that works in your browser:
+
+1. The browser plays the file directly.
+2. The server puts the film in a container that the browser knows, for example for an MKV file. The picture keeps its quality, and the server has almost no work.
+3. The server converts the picture to H.264 while you watch. This needs a fast processor. You can also select a smaller picture for a slow connection.
+
+| | |
+|---|---|
+| Subtitles | Text subtitles in the film, and files with the name of the film: `Film.srt` or `Film.en.srt` next to `Film.mkv`. Koppu cannot show subtitles that are pictures (PGS, VobSub). |
+| On a phone | Tap two times on a side to jump 10 seconds. Slide to find a place. Hold for double speed. Use two fingers to fill the screen. Swipe down to close. |
+| On a desktop | Press `?` in the player to see all keys. |
+
+The second and the third way need ffmpeg. The standard image has it, and the small image does not. To turn the conversion off, set `KOPPU_CONVERT_VIDEO=off`.
 
 ## Start it
 
@@ -54,6 +69,7 @@ Koppu must have HTTPS for the app on the home screen and for long uploads on a p
 | `KOPPU_AUTH` | `password`, or `none` to turn the login off. Read [Security](SECURITY.md) first. | `password` |
 | `KOPPU_SHARE_LINKS` | `off` to turn off the share links | `on` |
 | `KOPPU_WEBDAV` | `off` to turn off WebDAV | `on` |
+| `KOPPU_CONVERT_VIDEO` | `off` if the server must not convert videos | `on` |
 | `KOPPU_CONFIG` | Path of a configuration file | `koppu.yaml`, if it exists |
 
 Add more users with the command line:
@@ -97,12 +113,14 @@ auth:
     trusted: ["172.16.0.0/12"] # The address or the network of the proxy.
 share_links: true
 webdav: true
+convert_video: true
 ```
 
 ## Not in this version
 
 - A page to manage users (use the command line)
-- Conversion of video formats that the browser cannot play
+- Films on a television (Chromecast, AirPlay from the player)
+- Conversion with a graphics card
 
 The [specification](docs/spec.md) shows the plan.
 
