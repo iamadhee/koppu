@@ -91,7 +91,7 @@
 {#if !app.me?.user}
   {#if app.me || app.error}<Gate />{/if}
 {:else}
-  <div class="app" class:peeking={!!peek} class:guest={!!link}>
+  <div class="app" class:peeking={!!peek} class:guest={!!link} class:song={!!app.song}>
     {#if app.wide && !link}<Rail />{/if}
     <main bind:this={main} tabindex="-1">
       <Head />
@@ -99,11 +99,11 @@
       {:else if app.path === LINKS}<Links />
       {:else if app.blind}<Inbox />
       {:else if app.error && !app.listing}
-        <div class="empty"><p>{app.error}</p><button class="btn primary" onclick={() => app.refresh()}>Try again</button></div>
+        <div class="empty"><Icon n="folder" /><p>{app.error}</p><button class="btn primary" onclick={() => app.refresh()}>Try again</button></div>
       {:else}
         {#if app.error}<p class="note">{app.error} This list can be old.</p>{/if}
         {#if app.listing && !app.items.length && !transfers.all.some((t) => t.dir === app.path)}
-          <div class="empty"><p>{app.add ? (app.wide ? 'Drop files here, or add them from this device.' : 'Add files from this device.') : 'This folder is empty.'}</p>
+          <div class="empty"><Icon n="folder" /><p>{app.add ? (app.wide ? 'Drop files here, or add them from this device.' : 'Add files from this device.') : 'This folder is empty.'}</p>
             {#if app.add}<button class="btn primary" onclick={() => (app.menu = { is: 'add' })}><Icon n="plus" />Add files</button>{/if}</div>
         {:else}<List scroller={main} />{/if}
       {/if}

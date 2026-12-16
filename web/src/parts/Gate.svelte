@@ -21,10 +21,10 @@
       {#if link}<p>This link has a password.</p>
       {:else if first}
         <p>Make the first account. The setup code is in the log of the server.</p>
-        <input class="field" placeholder="Setup code" aria-label="Setup code" bind:value={code} autocomplete="off" autocapitalize="off" spellcheck="false" required />
+        <label>Setup code<input class="field" bind:value={code} autocomplete="off" autocapitalize="off" spellcheck="false" required /></label>
       {/if}
-      {#if !link}<input class="field" placeholder="Name" aria-label="Name" bind:value={name} autocomplete="username" autocapitalize="off" spellcheck="false" required />{/if}
-      <input class="field" type="password" placeholder={first ? 'Password, 8 characters or more' : 'Password'} aria-label="Password" bind:value={password} autocomplete={link ? 'off' : first ? 'new-password' : 'current-password'} minlength={first ? 8 : undefined} required />
+      {#if !link}<label>Name<input class="field" bind:value={name} autocomplete="username" autocapitalize="off" spellcheck="false" required /></label>{/if}
+      <label>Password<input class="field" type="password" placeholder={first ? '8 characters or more' : undefined} bind:value={password} autocomplete={link ? 'off' : first ? 'new-password' : 'current-password'} minlength={first ? 8 : undefined} required /></label>
       {#if error}<p class="err">{error}</p>{/if}
       <button class="btn primary" disabled={busy}>{link ? 'Open' : first ? 'Make account' : 'Log in'}</button>
     {/if}

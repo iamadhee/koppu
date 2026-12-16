@@ -40,7 +40,7 @@
       </button>
     {/if}
     {#if disk?.total}
-      <div class="disk"><div><i style:width="{100 - (disk.free / disk.total) * 100}%"></i></div>{size(disk.free)} free of {size(disk.total)}</div>
+      <div class="disk" class:low={disk.free / disk.total < 0.1}><div><i style:width="{100 - (disk.free / disk.total) * 100}%"></i></div>{size(disk.free)} free of {size(disk.total)}</div>
     {/if}
     {#if app.me?.mode !== 'none'}<button class="me" onclick={() => (app.menu = { is: 'account' })}><Icon n="user" />{app.me?.user}</button>{/if}
     <a class="about" href="/licenses.txt" target="_blank">Source code and licenses</a>

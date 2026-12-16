@@ -31,7 +31,7 @@
     {/each}
   </div>
 {:else if list}
-  <div class="empty"><p>You have no shared links. Select a file or a folder, and then select Share.</p></div>
+  <div class="empty"><Icon n="link" /><p>You have no shared links. Select a file or a folder, and then select Share.</p></div>
 {/if}
 
 <style>

@@ -43,8 +43,8 @@
   const steps = $derived(app.path === '/' || app.page ? [] : app.path.split('/').slice(1, -1).map((n, i, a): [string, string] => [n, '/' + a.slice(0, i + 1).join('/')]));
 </script>
 
-{#snippet item(icon: IconName, label: string, run: () => void, side = '')}
-  <button class="item" onclick={run}><Icon n={icon} /><span class="grow"><span>{label}</span></span>{#if side}<span class="side">{side}</span>{/if}</button>
+{#snippet item(icon: IconName, label: string, run: () => void, side = '', on?: boolean)}
+  <button class="item" aria-pressed={on} onclick={run}><Icon n={icon} /><span class="grow"><span>{label}</span></span>{#if side}<span class="side">{side}</span>{/if}</button>
 {/snippet}
 
 <button class="scrim" aria-label="Close" onclick={close}></button>
@@ -97,7 +97,7 @@
     <p style="padding-top:8px"><a href="/licenses.txt" target="_blank">Source code and licenses</a></p>
   {:else if menu.is === 'sort'}
     {#each [['name', 'Name'], ['size', 'Size'], ['date', 'Time of the last change']] as const as [k, t] (k)}
-      {@render item(k === app.sort.by ? (app.sort.dir > 0 ? 'up' : 'down') : 'sort', t, () => app.setSort(k), k === app.sort.by ? (app.sort.dir > 0 ? { name: 'A to Z', size: 'Smallest first', date: 'Oldest first' }[k] : { name: 'Z to A', size: 'Largest first', date: 'Newest first' }[k]) : '')}
+      {@render item(k === app.sort.by ? (app.sort.dir > 0 ? 'up' : 'down') : 'sort', t, () => app.setSort(k), k === app.sort.by ? (app.sort.dir > 0 ? { name: 'A to Z', size: 'Smallest first', date: 'Oldest first' }[k] : { name: 'Z to A', size: 'Largest first', date: 'Newest first' }[k]) : '', k === app.sort.by)}
     {/each}
   {:else if menu.is === 'rename' || menu.is === 'folder'}
     <form onsubmit={(e) => { e.preventDefault(); const n = text.trim(), m = menu; if (m.is === 'rename' && n === m.item[0]) return close(); if (n) void go(() => (m.is === 'rename' ? app.rename(m.item[0], n) : app.mkdir(n))); }}>
@@ -124,8 +124,8 @@
     {#if app.me?.mode === 'none'}<p>The login is off on this server.</p>{:else}
       <form onsubmit={(e) => { e.preventDefault(); void go(async () => { app.me = await api.password(old, text); app.say('Your password is changed. Other devices must log in again.'); }); }}>
         <input type="text" hidden autocomplete="username" value={app.me?.user} />
-        <input class="field" type="password" placeholder="Current password" aria-label="Current password" autocomplete="current-password" bind:value={old} />
-        <input class="field" type="password" placeholder="New password, 8 characters or more" aria-label="New password" autocomplete="new-password" minlength="8" bind:value={text} />
+        <label>Current password<input class="field" type="password" autocomplete="current-password" bind:value={old} /></label>
+        <label>New password<input class="field" type="password" placeholder="8 characters or more" autocomplete="new-password" minlength="8" bind:value={text} /></label>
         {#if error}<p class="err" style="padding:0">{error}</p>{/if}
         <div class="acts2"><button class="btn primary" disabled={busy || !old || text.length < 8}>Change password</button></div>
       </form>

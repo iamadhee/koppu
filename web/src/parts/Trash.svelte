@@ -34,7 +34,7 @@
     {/each}
   </div>
 {:else if list}
-  <div class="empty"><p>The trash is empty.</p></div>
+  <div class="empty"><Icon n="trash" /><p>The trash is empty.</p></div>
 {/if}
 
 <style>
