@@ -61,3 +61,10 @@ test('old text formats', () => {
   expect(decode(new TextEncoder().encode('தமிழ்').buffer as ArrayBuffer)).toBe('தமிழ்');
   expect(decode(new Uint8Array([0xff, 0xfe, 0x41, 0]).buffer)).toContain('A');
 });
+test('the list of the parts', async () => {
+  vi.stubGlobal('navigator', { vendor: '' });
+  const { partAt, readList } = await import('./play');
+  const l = readList('#EXTM3U\n#EXT-X-MAP:URI="part?n=-1"\n#EXTINF:6.500000,\npart?n=0\n#EXTINF:2.0,\npart?n=1\n#EXT-X-ENDLIST\n', 'http://h/api/video/list?p=x');
+  expect(l).toEqual({ head: 'http://h/api/video/part?n=-1', starts: [0, 6.5], urls: ['http://h/api/video/part?n=0', 'http://h/api/video/part?n=1'], length: 8.5 });
+  expect([0, 6.4, 6.5, 99].map((t) => partAt(l.starts, t))).toEqual([0, 0, 1, 1]);
+});

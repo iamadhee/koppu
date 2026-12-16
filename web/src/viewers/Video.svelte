@@ -6,9 +6,9 @@
   import { onMount, tick, untrack } from 'svelte';
   import { rawURL, thumbURL, type Item } from '../lib/api';
   import { app } from '../lib/app.svelte';
-  import { beside, cues, decode, frameURL, getFilm, heights, keep, label, listURL, placeOf, plans, remember, side, stop, subsURL, usual, wish, type Film, type Plan, type Track } from '../lib/film';
+  import { beside, cues, decode, frameURL, getFilm, heights, keep, label, listURL, partType, placeOf, plans, remember, side, stop, subsURL, usual, wish, type Film, type Plan, type Track } from '../lib/film';
   import { base, ext, kind, parent, time } from '../lib/format';
-  import { can, parts, type Trouble } from '../lib/play';
+  import { can, covered, parts, type Trouble } from '../lib/play';
   import Icon from '../parts/Icon.svelte';
 
   let { item, quiet = $bindable(false) }: { item: Item; quiet?: boolean } = $props();
@@ -54,14 +54,14 @@
     still();
     ready = false;
     drop();
-    n = k; at = from; shown = false; fail = undefined; wait = true; done = false;
+    n = k; at = from; shown = false; stuck = 0; fail = undefined; wait = true; done = false;
     plan = list[k]!;
     v!.autoplay = want;
     v!.defaultPlaybackRate = v!.playbackRate = rate;
     if (plan.how === 'direct') v!.src = rawURL(p);
     else {
       id = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => b.toString(36)).join('');
-      end = parts(v!, listURL(p, plan, id, from), from, trouble);
+      end = parts(v!, listURL(p, plan, id, from), partType(film!, plan), from, trouble);
     }
   }
   /** Keeps the last picture on the screen until the new one is there. */
@@ -81,7 +81,13 @@
     if (t === 'way' && n + 1 < list.length) start(n + 1, ready ? now : at);
     else { const was = ready ? now : at; drop(); fail = t; at = was; quiet = false; }
   }
-  const own = () => plan?.how === 'direct' || can(v!).apple; // In the other case, hls.js handles the errors.
+  let failed: Plan | undefined;
+  function broken() {
+    const e = v!.error;
+    if (!e || !v!.hasAttribute('src')) return;
+    // A decoder can stop one time, for example after the computer slept. Try the same way again.
+    if (e.code === 3 && ready && failed !== plan) { failed = plan; start(n, now); } else trouble(e.code === 2 ? 'offline' : 'way');
+  }
 
   function metadata() {
     if (at > 0 && Math.abs(v!.currentTime - at) > 1) v!.currentTime = at;
@@ -100,6 +106,15 @@
     ahead = e;
     if (!paused && Math.abs(now - last) > 10) save();
     try { navigator.mediaSession?.setPositionState({ duration: length, position: Math.min(now, length), playbackRate: rate }); } catch { /* the length is not known */ }
+  }
+  // Some browsers say that they can play a file, and then wait without an end. If nothing
+  // arrives and no picture comes, use the next way.
+  let stuck = 0, had = '';
+  function watch() {
+    if (!v || fail || v.readyState > 2 || n + 1 >= list.length || document.hidden || (plan?.how !== 'direct' && !covered(v))) { stuck = 0; return; }
+    const is = [...Array(v.buffered.length).keys()].map((i) => v!.buffered.end(i)).join() + v.currentTime;
+    stuck = is === had ? stuck + 1 : 0; had = is;
+    if (stuck >= 8) trouble('way');
   }
   function save() {
     if (began && length) { last = now; keep(p, now, length); }
@@ -329,6 +344,7 @@
     const c = new AbortController(), el = v!, o = { signal: c.signal };
     void open(c);
     show();
+    const w = setInterval(watch, 1000);
     addEventListener('pagehide', () => { save(); if (id) stop(id); }, o);
     document.addEventListener('visibilitychange', () => document.hidden && save(), o);
     document.addEventListener('fullscreenchange', () => (big = !!document.fullscreenElement), o);
@@ -343,7 +359,7 @@
     set(true);
     return () => {
       save(); c.abort(); get?.abort();
-      [t, nt, st, hold, later].forEach(clearTimeout);
+      clearInterval(w); [t, nt, st, hold, later].forEach(clearTimeout);
       v = el; drop();
       set(false); if (m) m.metadata = null;
     };
@@ -365,7 +381,7 @@
       onplay={() => { paused = false; want = true; document.querySelector<HTMLAudioElement>('.player audio')?.pause(); show(); }} onpause={() => { paused = true; if (ready) { want = false; quiet = false; save(); } }} onended={ended}
       onloadedmetadata={metadata} onloadeddata={() => { if (plan?.how === 'direct' && !v!.videoWidth) trouble('way'); }} ontimeupdate={ticks} onprogress={ticks} ondurationchange={ticks}
       onplaying={() => { wait = false; began = shown = true; }} oncanplay={() => (wait = false)} onwaiting={() => (wait = true)} onseeking={() => (wait = true)} onseeked={() => { wait = false; shown = true; }}
-      onerror={() => { if (own() && v!.error && v!.hasAttribute('src')) trouble(v!.error.code === 2 ? 'offline' : 'way'); }}></video>
+      onerror={broken}></video>
     <canvas bind:this={canvas} hidden={!began || shown || !!fail}></canvas>
   </div>
 

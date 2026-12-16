@@ -41,6 +41,12 @@ export function plans(f: Film | undefined, name: string, can: Can, audio?: Track
   return out.length ? out : [{ how: 'direct' }];
 }
 
+/** The name of the film that the server sends in parts. */
+export function partType(f: Film, p: Exclude<Plan, { how: 'direct' }>): string {
+  const a = f.audio.find((x) => x.i === p.audio);
+  return `video/mp4; codecs="${[p.how === 'convert' ? 'avc1.640033' : f.video.type, a && (p.same ? a.type : 'mp4a.40.2')].filter(Boolean).join(', ')}"`;
+}
+
 const q = (o: Record<string, string | number>) => new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])).toString();
 export const listURL = (p: string, s: Exclude<Plan, { how: 'direct' }>, id: string, at: number) =>
   `${API}/video/list?` + q({ p, id, a: s.audio, t: at.toFixed(1), ...(s.how === 'convert' ? { h: s.height } : {}), ...(s.same ? { c: 1 } : {}) });
