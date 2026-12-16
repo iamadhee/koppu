@@ -203,7 +203,7 @@ func packets(t testing.TB, b []byte, track string) (at []float64) {
 
 func length(t testing.TB, m *Maker, f *os.File, o Options) int {
 	t.Helper()
-	b, err := m.Playlist(t.Context(), f, o, func(n int) string { return fmt.Sprint(n, ".m4s") })
+	b, err := m.Playlist(t.Context(), f, o, 0, func(n int) string { return fmt.Sprint(n, ".m4s") })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +333,7 @@ func TestWrongRequests(t *testing.T) {
 		t.Errorf("a conversion that is off gives %v", err)
 	}
 	old := film(t, "old.avi", strings.Fields("-map 0 -c:v mpeg4")...)
-	if _, err := m.Playlist(t.Context(), old, Options{Audio: -1}, func(int) string { return "" }); !errors.Is(err, ErrKind) {
+	if _, err := m.Playlist(t.Context(), old, Options{Audio: -1}, 0, func(int) string { return "" }); !errors.Is(err, ErrKind) {
 		t.Errorf("an old format without a conversion gives %v", err)
 	}
 }

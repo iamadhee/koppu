@@ -84,8 +84,8 @@ func (s *Server) videoList(w http.ResponseWriter, r *http.Request, v viewer) err
 	}
 	defer f.Close()
 	q := r.URL.Query()
-	// The player can start in the middle of a film. Then the server starts there too.
-	b, err := s.vid.Playlist(r.Context(), f, options(q), func(n int) string {
+	start, _ := strconv.ParseFloat(q.Get("t"), 64)
+	b, err := s.vid.Playlist(r.Context(), f, options(q), start, func(n int) string {
 		q.Set("n", strconv.Itoa(n))
 		return "part?" + q.Encode()
 	})

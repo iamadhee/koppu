@@ -112,8 +112,9 @@ func (m *Maker) check(i *Info, o Options) error {
 }
 
 // Playlist makes the list of all parts. The player knows the complete length
-// immediately, also if no part exists. part gives the address of a part; -1 is the start data.
-func (m *Maker) Playlist(ctx context.Context, f *os.File, o Options, part func(n int) string) ([]byte, error) {
+// immediately, also if no part exists. t is the time where the player starts. part gives
+// the address of a part; -1 is the start data.
+func (m *Maker) Playlist(ctx context.Context, f *os.File, o Options, t float64, part func(n int) string) ([]byte, error) {
 	i, err := m.Info(ctx, f)
 	if err != nil {
 		return nil, err
@@ -135,6 +136,9 @@ func (m *Maker) Playlist(ctx context.Context, f *os.File, o Options, part func(n
 	}
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:%d\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-MAP:URI=\"%s\"\n", int(math.Ceil(longest)), part(-1))
+	if t > 0 && t < i.Length {
+		fmt.Fprintf(&b, "#EXT-X-START:TIME-OFFSET=%.3f,PRECISE=YES\n", t)
+	}
 	for n := range s {
 		fmt.Fprintf(&b, "#EXTINF:%.6f,\n%s\n", end(s, n, i.Length)-s[n], part(n))
 	}

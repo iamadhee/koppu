@@ -2,7 +2,7 @@
 export type Item = [name: string, dir: 0 | 1, size: number, mtime: number, count?: number, cover?: string];
 export type Listing = { write: boolean; ready: boolean; items: Item[] };
 export type Folder = { name: string; write: boolean; total: number; free: number };
-export type Me = { mode: string; setup: boolean; user?: string; owner?: boolean; folders?: Folder[]; trashDays?: number; videoThumbs?: boolean; links?: boolean; webdav?: boolean; link?: { name: string; dir: boolean; access: Access; ends: number } };
+export type Me = { mode: string; setup: boolean; user?: string; owner?: boolean; folders?: Folder[]; trashDays?: number; video?: boolean; videoThumbs?: boolean; links?: boolean; webdav?: boolean; link?: { name: string; dir: boolean; access: Access; ends: number } };
 export type Access = 'read' | 'add' | 'both';
 export type Shared = { id: string; path: string; dir: boolean; by: string; access: Access; password: boolean; gone: boolean; made: number; ends: number };
 export type Job = { id: string; done: number; total: number; state: 'run' | 'ok' | 'error'; error: string; paths: string[] };
