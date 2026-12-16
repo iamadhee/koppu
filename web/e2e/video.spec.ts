@@ -160,6 +160,73 @@ test('a browser that waits without an end gets a different way', async ({ page, 
   await expect.poll(() => page.evaluate(() => document.querySelector('video')!.readyState), { timeout: 15_000 }).toBeGreaterThan(2);
 });
 
+/** Opens a film in parts. The browser does not get the file itself. */
+async function inParts(page: Page) {
+  await page.route('**/raw/**', (r) => r.abort());
+  await play(page, 'Coast.mkv');
+  expect(await page.evaluate(() => document.querySelector('video')!.currentSrc)).toMatch(/^blob:/);
+}
+const onlyOwnLoader = 'WebKit plays the list itself, and the test cannot change its requests.';
+
+test('the film ends after a jump back, and the next film starts', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', onlyOwnLoader);
+  await inParts(page);
+  await page.keyboard.press('9');
+  await expect.poll(() => now(page), { timeout: 15_000 }).toBeGreaterThan(180.2);
+  await page.keyboard.press('8');
+  await page.keyboard.press('0');
+  await expect.poll(() => now(page), { timeout: 15_000 }).toBeLessThan(10);
+  await expect.poll(() => now(page), { timeout: 15_000 }).toBeGreaterThan(0.3);
+  await page.keyboard.press('9');
+  await page.keyboard.press('l');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => page.evaluate(() => document.querySelector('video')!.ended), { timeout: 20_000 }).toBe(true);
+});
+
+test('a film that is not complete plays to its last picture', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', onlyOwnLoader);
+  await page.route('**/video/part?**', (r) => (Number(new URL(r.request().url()).searchParams.get('n')) >= 2 ? r.fulfill({ status: 404, json: { error: 'part' } }) : r.continue()));
+  await page.request.post('/api/video/place', { data: { path: '/Files/Films/Coast.mkv', at: 100, length: 200 } });
+  await page.route('**/raw/**', (r) => r.abort());
+  await page.goto(url('Coast.mkv')); // There is no picture at 100 seconds, so the film goes to its start.
+  await expect(page.getByText('no picture at this time')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.time')).toContainText(/0:1\d/, { timeout: 15_000 });
+  const big = page.getByRole('button', { name: 'Play', exact: true });
+  if (await paused(page)) await big.first().click();
+  await page.keyboard.press('8');
+  await expect.poll(() => page.evaluate(() => document.querySelector('video')!.ended), { timeout: 20_000 }).toBe(true);
+});
+
+test('a broken connection does not change the way or lose the place', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', onlyOwnLoader);
+  await page.addInitScript(() => {
+    const real = fetch; let cut = false;
+    globalThis.fetch = async (u, o) => {
+      const r = await real(u, o);
+      if (cut || !/video\/part.*[?&]n=1(&|$)/.test(String(u))) return r;
+      cut = true;
+      (globalThis as { wasCut?: boolean }).wasCut = true;
+      return new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(2000)); setTimeout(() => c.error(new TypeError('cut')), 50); } }));
+    };
+  });
+  await inParts(page);
+  const src = await page.evaluate(() => document.querySelector('video')!.currentSrc);
+  await expect.poll(() => page.evaluate(() => (globalThis as { wasCut?: boolean }).wasCut), { timeout: 15_000 }).toBe(true);
+  await page.keyboard.press('5');
+  await expect.poll(() => now(page), { timeout: 15_000 }).toBeGreaterThan(100.2);
+  await page.keyboard.press('0');
+  await expect.poll(() => now(page), { timeout: 15_000 }).toBeLessThan(10);
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 8; });
+  await expect.poll(() => now(page), { timeout: 15_000 }).toBeGreaterThan(13);
+  expect(await page.evaluate(() => document.querySelector('video')!.currentSrc)).toBe(src);
+
+  await page.route('**/video/part?**', (r) => r.fulfill({ status: 503, json: { error: 'busy' } }));
+  await page.keyboard.press('7');
+  await expect(page.getByText('The server converts too many videos now')).toBeVisible({ timeout: 15_000 });
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await (await page.request.get('/api/video?p=/Files/Films/Coast.mkv')).json()).at).toBeGreaterThan(135);
+});
+
 test('a problem shows what to do', async ({ page }) => {
   let busy = true;
   await page.route('**/api/video?*', async (r) => { const a = await r.fetch(); const j = await a.json(); await r.fulfill({ json: { ...j, format: 'other' } }); }); // Do not use the file directly.

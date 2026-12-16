@@ -13,8 +13,9 @@ export function can(v: HTMLVideoElement): Can {
   return { file, part: (t) => (!apple && M ? M.isTypeSupported(t) && !not.test(t) : apple && file(t)), apple };
 }
 
-/** Why a film does not play. With "way", a different way can help. */
-export type Trouble = 'way' | 'busy' | 'offline';
+/** Why a film does not play. With "way", a different way can help. With "gone", the file has no picture at this time. */
+export type Trouble = 'way' | 'busy' | 'offline' | 'gone';
+const reason = (e: unknown): Trouble => (['offline', 'busy', 'gone'] as const).find((x) => x === (e as Error).message) ?? 'way';
 
 export interface List { head: string; starts: number[]; urls: string[]; length: number }
 /** Reads the list of parts that the server makes. */
@@ -48,7 +49,7 @@ export function parts(v: HTMLVideoElement, url: string, type: string, at: number
     return () => {};
   }
   const M = new MediaSource(), all = new AbortController(), src = URL.createObjectURL(M), o = { signal: all.signal };
-  let list: List, b: SourceBuffer, ahead = 40, get: AbortController | undefined, loading = -1, free = true, full = false;
+  let list: List, b: SourceBuffer, ahead = 40, get: AbortController | undefined, loading = -1, free = true, full = false, rest = 0;
   const tries = new Map<number, number>();
   const fail = (t: Trouble) => { if (!all.signal.aborted) { end(); trouble(t); } };
   const end = () => { all.abort(); get?.abort(); URL.revokeObjectURL(src); };
@@ -59,7 +60,7 @@ export function parts(v: HTMLVideoElement, url: string, type: string, at: number
       let r: Response | undefined;
       try { r = await fetch(u, { signal }); } catch (e) { if (signal.aborted) throw e; }
       if (r?.ok) return r;
-      if (n > 1 || (r && r.status < 500)) throw new Error(!r ? 'offline' : r.status === 503 ? 'busy' : 'way');
+      if (n > 1 || (r && r.status < 500)) throw new Error(!r ? 'offline' : r.status === 503 ? 'busy' : r.status === 404 ? 'gone' : 'way');
       await new Promise((ok) => setTimeout(ok, 500 * (n + 1)));
     }
   }
@@ -96,9 +97,14 @@ export function parts(v: HTMLVideoElement, url: string, type: string, at: number
   /** Loads the next part. After a jump, it stops a part that has no use now. */
   async function pump() {
     if (all.signal.aborted || !b) return;
-    const k = need();
+    const k = need(), z = list.starts.length - 1;
     if (!free) { if (k !== loading && k >= 0) get!.abort(); return; }
-    if (k < 0) return;
+    if (k < 0) {
+      // Tell the browser that the film ends after this. After a jump back, it needs this again.
+      if (M.readyState === 'open' && list.starts[z]! < place() + (full ? ahead : 40)) M.endOfStream();
+      return;
+    }
+    if (Date.now() < rest) return;
     const n = (tries.get(k) ?? 0) + 1;
     if (n > 4) return fail('way'); // The browser does not keep this part.
     tries.set(k, n);
@@ -110,17 +116,21 @@ export function parts(v: HTMLVideoElement, url: string, type: string, at: number
       let q: Uint8Array[] = [], size = 0;
       const flush = async () => { if (!size) return; const d = new Uint8Array(size); let i = 0; for (const x of q) { d.set(x, i); i += x.length; } q = []; size = 0; await put(d); };
       for (;;) {
-        const { done, value } = await r.read();
+        const { done, value } = await r.read().catch((e) => { throw c.signal.aborted ? e : new Error('offline'); });
         if (value) { q.push(value); size += value.length; }
         if (size >= CHUNK || done) { c.signal.throwIfAborted(); await flush(); }
         if (done) break;
       }
       if (place() - BEHIND > 5) await work(() => b.remove(0, place() - BEHIND));
       for (const x of tries.keys()) if (Math.abs(x - k) > 5) tries.delete(x);
-      if (k === list.urls.length - 1 && M.readyState === 'open') M.endOfStream();
     } catch (e) {
       if (all.signal.aborted) return;
-      if (!c.signal.aborted) return fail((['offline', 'busy'] as const).find((x) => x === (e as Error).message) ?? 'way');
+      const why = c.signal.aborted ? undefined : reason(e);
+      if (why === 'gone' && k > 0 && place() < list.starts[k]! - 0.5) {
+        list.starts.length = list.urls.length = k; // The file ends before its given length.
+      } else if ((why === 'offline' || why === 'busy') && has(b.buffered, place() + 1)) {
+        rest = Date.now() + 2000; // The film continues from the memory. Try again soon.
+      } else if (why) return fail(why);
       if (M.readyState === 'open') b.abort(); // Forget the half part.
       tries.set(k, n - 1);
     } finally { free = true; loading = -1; }
@@ -148,7 +158,7 @@ export function parts(v: HTMLVideoElement, url: string, type: string, at: number
       const w = setInterval(nudge, 250);
       all.signal.addEventListener('abort', () => clearInterval(w));
       void pump();
-    } catch (e) { fail((['offline', 'busy'] as const).find((x) => x === (e as Error).message) ?? 'way'); }
+    } catch (e) { fail(reason(e)); }
   }, { once: true });
   v.src = src;
   return end;

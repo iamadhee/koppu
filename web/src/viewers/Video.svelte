@@ -24,7 +24,7 @@
 
   // ---------- the film ----------
 
-  let n = 0, at = 0, id = '', want = true /* The user wants to see the film now. */, ready = $state(false), last = 0, end: (() => void) | undefined;
+  let n = 0, at = 0, id = '', want = true /* The user wants to see the film now. */, good = 0 /* The last time with a picture. */, ready = $state(false), last = 0, end: (() => void) | undefined;
   const view = () => box!.closest<HTMLElement>('.view')!;
 
   async function open(c: AbortController) {
@@ -78,8 +78,11 @@
   }
   /** One way did not work. Continue with the next way at the same place. */
   function trouble(t: Trouble) {
-    if (t === 'way' && n + 1 < list.length) start(n + 1, ready ? now : at);
-    else { const was = ready ? now : at; drop(); fail = t; at = was; quiet = false; }
+    const was = ready ? now : at;
+    if (t === 'gone' && Math.abs(was - good) > 1) { start(n, good); now = good; say('The film has no picture at this time. The file is possibly not complete.', 5000); return; }
+    if (t === 'gone') t = 'way';
+    if (t === 'way' && n + 1 < list.length) start(n + 1, was);
+    else { ready = false; drop(); fail = t; at = now = was; quiet = false; }
   }
   let failed: Plan | undefined;
   function broken() {
@@ -97,8 +100,10 @@
   }
   function ticks() {
     if (!ready || !v) return;
-    if (!film && Number.isFinite(v.duration)) length = v.duration;
+    // A file that is not complete is shorter than it tells.
+    if (Number.isFinite(v.duration) && (!film || v.duration < length - 2)) length = v.duration;
     if (aim === undefined) now = v.currentTime;
+    if (v.readyState > 2 && !v.seeking) good = v.currentTime;
     // Some browsers give no error, but play only the sound. Safari knows the size of the picture some time after the start.
     if (now > at + 3 && !v.videoWidth) return trouble('way');
     let e = 0;
