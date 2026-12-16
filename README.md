@@ -36,10 +36,11 @@ With Docker, copy [compose.example.yaml](compose.example.yaml) to `compose.yaml`
 
 Open the address in a browser. The log shows the setup code for the first account.
 
-Without Docker, you need Go 1.27 and Node 26:
+Without Docker, download the program for Linux from the [releases](https://github.com/iamadhee/koppu/releases):
 
-    make build
-    KOPPU_FOLDERS="Files=/srv/files" ./bin/koppu
+    KOPPU_FOLDERS="Files=/srv/files" ./koppu
+
+To build it yourself, you need Go 1.27 and Node 26. Then run `make build`.
 
 Koppu must have HTTPS for the app on the home screen and for long uploads on a phone. Use a proxy such as Caddy or `tailscale serve`.
 

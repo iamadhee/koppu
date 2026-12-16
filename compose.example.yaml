@@ -1,6 +1,6 @@
 services:
   koppu:
-    build: .            # There is no public image yet.
+    image: ghcr.io/iamadhee/koppu:0.1.0   # Use 0.1.0-small for an image without ffmpeg.
     container_name: koppu
     user: "1000:1000"   # The owner of your files: run "id" to see the numbers.
     ports:
