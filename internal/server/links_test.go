@@ -226,15 +226,19 @@ func TestLinkEnds(t *testing.T) {
 }
 
 func TestLinksOff(t *testing.T) {
-	e := start(t, func(c *Config) { c.ShareLinks = false })
+	e := start(t, func(c *Config) { c.ShareLinks, c.WebDAV = false, false })
 	o := e.owner()
 	o.status(404, "POST", "/api/links", map[string]any{"path": "/Files/sub", "access": "read"})
 	o.status(404, "GET", "/api/s/x/me", nil)
+	if s, b, _ := o.do("GET", "/dav/Files/a.txt", nil); s == 200 && b != "APP" {
+		t.Error("WebDAV is on", b)
+	}
+	o.status(405, "PROPFIND", "/dav/", nil)
 }
 
 func TestFolderNamesOfTheServer(t *testing.T) {
-	c := &Config{Data: "/srv/data", TrashDays: 1, Auth: AuthConfig{Mode: "password"}, Folders: []FolderConfig{{"s", "/srv/files", false}}}
+	c := &Config{Data: "/srv/data", TrashDays: 1, Auth: AuthConfig{Mode: "password"}, Folders: []FolderConfig{{"dav", "/srv/files", false}}}
 	if c.Check() == nil {
-		t.Error("the address of this folder is the address of the share links")
+		t.Error("the address of this folder is the address of WebDAV")
 	}
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/iamadhee/koppu/internal/store"
 	"github.com/iamadhee/koppu/internal/thumb"
 	"github.com/iamadhee/koppu/internal/upload"
+	"golang.org/x/net/webdav"
 )
 
 type Server struct {
@@ -31,6 +32,7 @@ type Server struct {
 	th     *thumb.Maker
 	db     *auth.DB
 	links  *share.DB
+	locks  webdav.LockSystem
 	hub    hub
 	jobs   jobs
 	ctx    context.Context
@@ -48,7 +50,7 @@ func New(ctx context.Context, cfg *Config, web fs.FS) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{cfg: cfg, st: st, ix: index.New(st), ctx: ctx}
+	s := &Server{cfg: cfg, st: st, ix: index.New(st), ctx: ctx, locks: webdav.NewMemLS()}
 	if s.db, err = auth.Open(cfg.Data); err != nil {
 		return nil, err
 	}
@@ -137,6 +139,10 @@ func (s *Server) Handler() http.Handler {
 		m.Handle("PUT /api/s/{link}/uploads/{id}/{part}", s.visit(s.byVisitor(s.uploadPart), true))
 		m.Handle("POST /api/s/{link}/uploads/{id}", s.visit(s.byVisitor(s.uploadFinish), true))
 		m.Handle("DELETE /api/s/{link}/uploads/{id}", s.visit(s.byVisitor(s.uploadCancel), true))
+	}
+	if s.cfg.WebDAV {
+		m.HandleFunc("/dav", s.dav)
+		m.HandleFunc("/dav/", s.dav)
 	}
 	m.Handle("/api/", http.NotFoundHandler())
 	m.Handle("/", s.static)
@@ -291,7 +297,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, u *auth.User) error 
 	out := map[string]any{"mode": s.cfg.Auth.Mode, "setup": s.setup != "" && s.db.Empty()}
 	if u != nil {
 		out["user"], out["owner"], out["trashDays"], out["videoThumbs"] = u.Name, u.Owner, s.cfg.TrashDays, s.th.Video()
-		out["links"] = s.cfg.ShareLinks
+		out["links"], out["webdav"] = s.cfg.ShareLinks, s.cfg.WebDAV
 		fl := []folderInfo{}
 		for _, f := range s.st.Folders {
 			if u.CanRead(f.Name) {

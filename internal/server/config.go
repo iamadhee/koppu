@@ -14,12 +14,14 @@ import (
 
 // Config is the content of koppu.yaml.
 type Config struct {
-	Listen     string         `yaml:"listen"`
-	Data       string         `yaml:"data"`
-	Folders    []FolderConfig `yaml:"folders"`
-	TrashDays  int            `yaml:"trash_days"`
-	ShareLinks bool           `yaml:"share_links"`
-	Auth       AuthConfig     `yaml:"auth"`
+	Listen    string         `yaml:"listen"`
+	Data      string         `yaml:"data"`
+	Folders   []FolderConfig `yaml:"folders"`
+	TrashDays int            `yaml:"trash_days"`
+	// The owner can turn off these two ways to the files.
+	ShareLinks bool       `yaml:"share_links"`
+	WebDAV     bool       `yaml:"webdav"`
+	Auth       AuthConfig `yaml:"auth"`
 }
 
 type FolderConfig struct {
@@ -44,7 +46,7 @@ type ProxyConfig struct {
 
 // LoadConfig reads the file if it exists, then the environment, and checks the result.
 func LoadConfig(file string) (*Config, error) {
-	c := &Config{Listen: ":8080", Data: "./data", TrashDays: 30, ShareLinks: true, Auth: AuthConfig{Mode: "password"}}
+	c := &Config{Listen: ":8080", Data: "./data", TrashDays: 30, ShareLinks: true, WebDAV: true, Auth: AuthConfig{Mode: "password"}}
 	if file != "" {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -59,7 +61,7 @@ func LoadConfig(file string) (*Config, error) {
 			*p = v
 		}
 	}
-	for k, p := range map[string]*bool{"KOPPU_SHARE_LINKS": &c.ShareLinks} {
+	for k, p := range map[string]*bool{"KOPPU_SHARE_LINKS": &c.ShareLinks, "KOPPU_WEBDAV": &c.WebDAV} {
 		switch v := os.Getenv(k); v {
 		case "":
 		case "on", "off":
@@ -100,7 +102,7 @@ func (c *Config) Check() error {
 	for i := range c.Folders {
 		f := &c.Folders[i]
 		// The web app shows a folder at the address /NAME.
-		if slices.Contains([]string{"api", "assets", "healthz", "pdf", "raw", "s"}, f.Name) {
+		if slices.Contains([]string{"api", "assets", "dav", "healthz", "pdf", "raw", "s"}, f.Name) {
 			return fmt.Errorf("the folder name %q is not possible, because Koppu uses the address /%s", f.Name, f.Name)
 		}
 		if f.Path, err = filepath.Abs(f.Path); err != nil {
