@@ -106,6 +106,16 @@ test('search', async ({ page, wide }) => {
   await expect(row(page, 'Test film.mp4')).toBeVisible();
 });
 
+test('search opens, also if the user presses the key before the page is ready', async ({ page, wide }) => {
+  test.skip(!wide, 'A phone has no keyboard.');
+  await page.route('**/api/me', async (r) => { await new Promise((ok) => setTimeout(ok, 400)); await r.continue(); });
+  await page.goto('/');
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByRole('heading', { name: 'Files' })).toBeVisible();
+  await page.getByLabel('Search', { exact: true }).last().fill('film test');
+  await expect(page.locator('.find .item').filter({ hasText: 'Test film.mp4' })).toBeVisible();
+});
+
 test('photos: grid, next picture and close with the back button', async ({ page }) => {
   await page.goto('/Files/Photos');
   await expect(page.locator('.tile img').first()).toBeVisible();

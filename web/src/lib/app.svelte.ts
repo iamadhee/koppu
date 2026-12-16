@@ -72,9 +72,11 @@ class App {
     try { this.enter(await api.me()); } catch (e) { this.error = (e as Error).message; }
   }
   enter(me: Me) {
+    const finding = this.finding && !this.me; // The user opened the search before the page was ready.
     this.me = me; this.error = '';
     if (!me.user) return;
     this.#route();
+    this.finding = finding;
     if (!link) this.#events();
     else if (!me.link!.dir && !this.open && kindOf(me.link!.name) !== 'audio') this.view(me.link!.name, true); // A link to one file shows this file.
     transfers.loggedIn();

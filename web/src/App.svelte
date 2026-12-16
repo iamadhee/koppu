@@ -33,8 +33,12 @@
   });
 
   function key(e: KeyboardEvent) {
-    if (!app.me?.user) return;
     const mod = e.metaKey || e.ctrlKey, typing = (e.target as Element).matches?.('input,textarea,.cm-content');
+    if (!app.me?.user) {
+      // The page is not ready yet, so open the search when it is.
+      if (!app.me && !app.error && !link && (e.key === '/' || (mod && e.key.toLowerCase() === 'k'))) { e.preventDefault(); app.finding = true; }
+      return;
+    }
     if (mod && e.key.toLowerCase() === 'k' && !link) { e.preventDefault(); app.finding = !app.finding; return; }
     if (e.key === 'Escape') {
       if (app.menu) app.menu = undefined;
