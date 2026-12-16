@@ -34,6 +34,7 @@ const (
 	ahead       = 30.0 // the server makes this number of seconds before the player needs them
 	behind      = 3    // the number of old parts that stay on the disk
 	idle        = time.Minute
+	maxPart     = 60.0 // A film with few key frames has very long parts. They need too much space.
 )
 
 // stream is the film of one player. The player asks for parts of some seconds. One
@@ -84,6 +85,11 @@ func (m *Maker) parts(ctx context.Context, f *os.File, key string, i *Info, o Op
 			out = append(out, t)
 		}
 	}
+	for n := range out {
+		if end(out, n, i.Length)-out[n] > maxPart {
+			return nil, ErrKind // The player can ask for a conversion.
+		}
+	}
 	return out, nil
 }
 
@@ -130,12 +136,12 @@ func (m *Maker) Playlist(ctx context.Context, f *os.File, o Options, t float64, 
 	if err != nil {
 		return nil, err
 	}
-	longest := 0.0
+	most := 0.0
 	for n := range s {
-		longest = max(longest, end(s, n, i.Length)-s[n])
+		most = max(most, end(s, n, i.Length)-s[n])
 	}
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:%d\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-MAP:URI=\"%s\"\n", int(math.Ceil(longest)), part(-1))
+	fmt.Fprintf(&b, "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:%d\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-MAP:URI=\"%s\"\n", int(math.Ceil(most)), part(-1))
 	if t > 0 && t < i.Length {
 		fmt.Fprintf(&b, "#EXT-X-START:TIME-OFFSET=%.3f,PRECISE=YES\n", t)
 	}
@@ -178,18 +184,24 @@ func (m *Maker) Part(ctx context.Context, who, id string, f *os.File, o Options,
 	if n < 0 {
 		at = max(0, sort.Search(len(s.starts), func(k int) bool { return s.starts[k] > t })-1)
 	}
+	// Only the newest request tells where the player is. If two requests move the process
+	// again and again, nobody gets a part.
+	s.mu.Lock()
+	if n >= 0 && s.want != n {
+		s.want = n
+		s.changed()
+	} else if n < 0 && s.run == nil {
+		s.want = at
+	}
+	s.mu.Unlock()
 	begin := time.Now()
 	for {
 		s.mu.Lock()
 		if s.closed {
 			s.mu.Unlock()
-			return nil, ErrPart
+			return nil, ErrBusy
 		}
 		s.used = time.Now()
-		if n >= 0 && s.want != n {
-			s.want = n
-			s.changed()
-		}
 		if n >= 0 && s.have[n] || n < 0 && s.head {
 			out, err := os.Open(s.file(n))
 			s.mu.Unlock()
@@ -197,8 +209,8 @@ func (m *Maker) Part(ctx context.Context, who, id string, f *os.File, o Options,
 		}
 		r := s.run
 		// A process that is near the part gets there soon. If not, start at the part.
-		near := r != nil && !r.over && (n < 0 || at >= r.at && s.starts[at]-s.starts[r.at] <= 12)
-		if r != nil && n >= r.from && r.err == nil && (r.over && n > r.at || n == r.from && r.first > n) {
+		near := r != nil && !r.over && (n < 0 || s.near(r.at, at))
+		if r != nil && r.err == nil && (n >= r.from && r.over && n > r.at || n == r.from && r.first > n || at == r.from && r.over && r.first < 0) {
 			s.mu.Unlock() // The film has no picture here, or it ended before this part.
 			return nil, ErrPart
 		}
@@ -208,12 +220,19 @@ func (m *Maker) Part(ctx context.Context, who, id string, f *os.File, o Options,
 			return nil, r.err
 		}
 		if !near {
-			if n < 0 {
-				s.want = at
+			if n >= 0 && !s.near(n, s.want) && !s.near(s.want, n) {
+				s.mu.Unlock() // The player is at a different place now.
+				return nil, ErrBusy
 			}
 			if err := s.start(f, at); err == ErrBusy && time.Since(begin) < 15*time.Second {
 				s.mu.Unlock() // Most conversions are far ahead of their player, so wait for a free place.
+				var old chan struct{}
+				if r != nil {
+					old = r.end // The last process of this player has its place until it ends.
+				}
 				select {
+				case <-old:
+					continue
 				case <-time.After(300 * time.Millisecond):
 					continue
 				case <-ctx.Done():
@@ -232,6 +251,11 @@ func (m *Maker) Part(ctx context.Context, who, id string, f *os.File, o Options,
 			return nil, ctx.Err()
 		}
 	}
+}
+
+// near tells if a process that is at part a gets to part b soon.
+func (s *stream) near(a, b int) bool {
+	return b == a || b == a+1 || b > a && s.starts[b]-s.starts[a] <= 12
 }
 
 // stream finds the stream of a player. If the player changed the film or the options, a new one starts.
@@ -335,6 +359,7 @@ func (s *stream) file(n int) string { return filepath.Join(s.dir, strconv.Itoa(n
 func (s *stream) start(f *os.File, n int) error {
 	if s.run != nil {
 		s.run.stop()
+		s.run = nil
 	}
 	if !s.work(1) {
 		return ErrBusy
@@ -502,6 +527,7 @@ func (s *stream) read(ctx context.Context, r *run, in io.Reader) error {
 	defer func() {
 		if out != nil {
 			out.Close()
+			os.Remove(out.Name()) // This part is not complete. A complete part has a different name.
 		}
 	}()
 	for {
@@ -629,6 +655,12 @@ func (s *stream) finish(r *run, f *os.File, n int) error {
 
 // next waits until the player comes near part n, and then opens the file for it.
 func (s *stream) next(ctx context.Context, r *run, n int) (*os.File, error) {
+	paused := false
+	defer func() {
+		if paused {
+			s.pause(1) // The process ends now, and then its place becomes free.
+		}
+	}()
 	for {
 		s.mu.Lock()
 		if s.run != r || s.closed {
@@ -641,21 +673,28 @@ func (s *stream) next(ctx context.Context, r *run, n int) (*os.File, error) {
 				delete(s.have, k)
 			}
 		}
+		var wait <-chan time.Time
 		if n <= s.want+1 || s.starts[n] <= s.starts[s.want]+ahead {
-			if r.at = n; r.first < 0 {
-				r.first = n
+			if !paused || s.work(1) {
+				paused = false
+				if r.at = n; r.first < 0 {
+					r.first = n
+				}
+				defer s.mu.Unlock()
+				return os.CreateTemp(s.dir, "new-")
 			}
-			s.mu.Unlock()
-			return os.CreateTemp(s.dir, "new-")
+			wait = time.After(300 * time.Millisecond) // Other players use all places now.
 		}
 		c := s.change
 		s.mu.Unlock()
-		s.pause(-1)
+		if !paused {
+			paused = true
+			s.pause(-1)
+		}
 		select {
 		case <-c:
-			s.pause(1)
+		case <-wait:
 		case <-ctx.Done():
-			s.pause(1)
 			return nil, ctx.Err()
 		}
 	}

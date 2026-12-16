@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -380,7 +381,8 @@ func TestSubs(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(p)
-	if !strings.HasPrefix(string(b), "WEBVTT") || !strings.Contains(string(b), "00:31.500 --> 00:34.000\nSecond line") {
+	i, _ := m.Info(t.Context(), f) // Some versions of ffmpeg start the film some milliseconds before 0.
+	if !strings.HasPrefix(string(b), "WEBVTT") || !strings.Contains(string(b), fmt.Sprintf("00:%.3f --> 00:%.3f\nSecond line", 31.5-i.start, 34-i.start)) {
 		t.Errorf("wrong subtitles: %s", b)
 	}
 	if _, err := m.Subs(t.Context(), f, 1); !errors.Is(err, ErrPart) {
@@ -450,4 +452,204 @@ func TestFrameAfterACancel(t *testing.T) {
 		})
 	}
 	g.Wait()
+}
+
+// counted makes ffmpeg write one line for each start.
+func counted(t *testing.T, m *Maker) func() int {
+	d := t.TempDir()
+	os.WriteFile(d+"/ffmpeg", []byte("#!/bin/sh\necho x >> "+d+"/count\nexec "+m.ffmpeg+" \"$@\"\n"), 0o700)
+	m.ffmpeg = d + "/ffmpeg"
+	return func() int { b, _ := os.ReadFile(d + "/count"); return bytes.Count(b, []byte("x")) }
+}
+
+func get(m *Maker, f *os.File, id string, o Options, n int, limit time.Duration) error {
+	ctx, stop := context.WithTimeout(context.Background(), limit)
+	defer stop()
+	g := again(f)
+	defer g.Close()
+	p, err := m.Part(ctx, "", id, g, o, n, 0)
+	if err == nil {
+		p.Close()
+	}
+	return err
+}
+
+func TestWrongLength(t *testing.T) {
+	for _, c := range []struct{ format, tag string }{{"9900000", ""}, {"", "9999999:00:00.0"}, {"86401", ""}, {"", "NaN:00:01"}} {
+		b := fmt.Sprintf(`{"streams":[{"index":0,"codec_type":"video","codec_name":"h264","width":320,"height":180,"tags":{"DURATION":%q}}],"format":{"format_name":"matroska,webm","duration":%q}}`, c.tag, c.format)
+		if i, err := read([]byte(b)); c.tag != "NaN:00:01" && !errors.Is(err, ErrKind) || i != nil && i.Length > longest {
+			t.Errorf("length %v gives %v %v", c, i, err)
+		}
+	}
+}
+
+func TestTwoPlacesAtTheSameTime(t *testing.T) {
+	m, f := tool(t), film(t, "a.mkv")
+	count := counted(t, m)
+	for _, o := range []Options{{Audio: 1}, {Audio: 1, Height: 144}} {
+		last, before := length(t, m, f, o)-2, count()
+		var g sync.WaitGroup
+		var good atomic.Int32
+		for _, n := range []int{0, last, 0, last} {
+			g.Go(func() {
+				if err := get(m, f, "two", o, n, 10*time.Second); err == nil {
+					good.Add(1)
+				} else if !errors.Is(err, ErrBusy) {
+					t.Errorf("part %d: %v", n, err)
+				}
+			})
+		}
+		g.Wait()
+		if c := count() - before; c > 6 || good.Load() == 0 {
+			t.Errorf("%+v: %d starts, %d good answers", o, c, good.Load())
+		}
+	}
+}
+
+// An incomplete download has no picture after some time.
+func TestHalfFilm(t *testing.T) {
+	m, f := tool(t), film(t, "a.mkv")
+	b, _ := io.ReadAll(again(f))
+	p := filepath.Join(t.TempDir(), "half.mkv")
+	os.WriteFile(p, b[:len(b)/2], 0o600)
+	h, _ := os.Open(p)
+	defer h.Close()
+	count := counted(t, m)
+	for _, o := range []Options{{Audio: 1}, {Audio: 1, Height: 144}} {
+		last, before := length(t, m, h, o)-1, count()
+		if err := get(m, h, "half", o, 0, 10*time.Second); err != nil {
+			t.Errorf("%+v: the first part gives %v", o, err)
+		}
+		if o.Height == 0 {
+			continue // The list has only the parts that exist.
+		}
+		if err := get(m, h, "half", o, last, 10*time.Second); !errors.Is(err, ErrPart) {
+			t.Errorf("%+v: a missing part gives %v", o, err)
+		}
+		if c := count() - before; c > 3 {
+			t.Errorf("%+v: %d starts", o, c)
+		}
+	}
+}
+
+func TestNoHalfPartsStay(t *testing.T) {
+	m, f, o := tool(t), film(t, "a.mkv"), Options{Audio: 1}
+	part(t, m, "j", f, o, 0)
+	m.mu.Lock()
+	s := m.streams["\x00j"]
+	m.mu.Unlock()
+	all, err := m.command(t.Context(), again(f), m.ffmpeg, s.args(0)...).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The process stops in the middle of the pictures.
+	cut := bytes.LastIndex(all[:len(all)/2], []byte("mdat")) + 100
+	r := &run{first: -1, stop: func() {}, end: make(chan struct{})}
+	close(r.end)
+	s.mu.Lock()
+	s.run.stop()
+	s.run, s.want = r, len(s.starts)-1
+	s.mu.Unlock()
+	if err := s.read(t.Context(), r, bytes.NewReader(all[:cut])); err == nil {
+		t.Error("an incomplete stream gives no error")
+	}
+	if l, _ := filepath.Glob(s.dir + "/new-*"); len(l) > 0 {
+		t.Errorf("%d incomplete files stay", len(l))
+	}
+}
+
+func TestLongPartsNeedAConversion(t *testing.T) {
+	i := &Info{Length: 500, Format: "mkv"}
+	m, f := tool(t), film(t, "a.mkv")
+	m.known["k"] = &fact{info: i, keys: []float64{0, 5, 100}}
+	if _, err := m.parts(t.Context(), f, "k", i, Options{}); !errors.Is(err, ErrKind) {
+		t.Errorf("a part of 400 seconds gives %v", err)
+	}
+}
+
+func TestOneReadForTheKeyFrames(t *testing.T) {
+	m, f := tool(t), film(t, "c.ts", strings.Fields("-map 0 -map 1 "+h264)...)
+	d := t.TempDir()
+	os.WriteFile(d+"/ffprobe", []byte("#!/bin/sh\necho x >> "+d+"/count\nexit 1\n"), 0o700)
+	i, err := m.Info(t.Context(), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.ffprobe = d + "/ffprobe"
+	key, _ := Key(f)
+	var g sync.WaitGroup
+	for range 30 {
+		g.Go(func() {
+			h := again(f)
+			defer h.Close()
+			if _, err := m.keyframes(t.Context(), h, key, i); !errors.Is(err, ErrKind) {
+				t.Errorf("a bad file gives %v", err)
+			}
+		})
+	}
+	g.Wait()
+	if b, _ := os.ReadFile(d + "/count"); len(b) != 2 {
+		t.Errorf("the server read the file %d times", len(b)/2)
+	}
+}
+
+func TestPlacesForConversions(t *testing.T) {
+	m, f, o := tool(t), film(t, "a.mkv"), Options{Audio: 1, Height: 144}
+	m.jobs = 1
+	if err := get(m, f, "a", o, 0, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	s := m.streams["\x00a"]
+	m.mu.Unlock()
+	at := func() int { s.mu.Lock(); defer s.mu.Unlock(); return s.run.at }
+	pause := func() {
+		for k := 0; m.active.Load() > 0; k++ {
+			if time.Sleep(10 * time.Millisecond); k > 500 {
+				t.Fatal("the process does not wait for the player")
+			}
+		}
+	}
+	pause()
+	old := at()
+	m.active.Add(1) // A different player has the only place now.
+	if err := get(m, f, "a", o, 8, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(700 * time.Millisecond)
+	if at() != old {
+		t.Error("a process continues without a free place")
+	}
+	m.active.Add(-1)
+	for k := 0; at() == old; k++ {
+		if time.Sleep(10 * time.Millisecond); k > 500 {
+			t.Fatal("the process does not continue")
+		}
+	}
+	pause()
+	// The first parts are gone now. A jump back needs a place, and gets it later.
+	m.active.Add(1)
+	time.AfterFunc(700*time.Millisecond, func() { m.active.Add(-1) })
+	if err := get(m, f, "a", o, 0, 10*time.Second); err != nil {
+		t.Errorf("a jump back gives %v", err)
+	}
+}
+
+// All times count from the start of the film, also if the file starts later.
+func TestLateFilm(t *testing.T) {
+	m, f := tool(t), film(t, "late.mkv", strings.Fields("-map 0 -map 1 -map 3 -c:s srt -output_ts_offset 5 "+h264)...)
+	i, err := m.Info(t.Context(), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i.start < 4.9 || math.Abs(i.Length-60) > 0.2 {
+		t.Errorf("start %v, length %v", i.start, i.Length)
+	}
+	p, err := m.Subs(t.Context(), f, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); !strings.Contains(string(b), fmt.Sprintf("00:%.3f -->", 36.5-i.start)) {
+		t.Errorf("wrong subtitles: %s", b)
+	}
 }

@@ -82,9 +82,9 @@ func (m *Maker) Subs(ctx context.Context, f *os.File, index int) (string, error)
 		// The work continues if the player closes, because the next player needs it too.
 		c, stop := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer stop()
-		a := append(input("-copyts"), "-nostdin") // The parts of the film have the original times too.
+		a := append(input("-copyts"), "-nostdin")
 		for _, s := range i.Subs {
-			a = append(a, "-map", fmt.Sprint("0:", s.Index), "-c:s", "webvtt", "-f", "webvtt", filepath.Join(tmp, fmt.Sprint(s.Index, ".vtt")))
+			a = append(a, "-map", fmt.Sprint("0:", s.Index), "-c:s", "webvtt", "-output_ts_offset", fmt.Sprintf("%.6f", -i.start), "-f", "webvtt", filepath.Join(tmp, fmt.Sprint(s.Index, ".vtt")))
 		}
 		if b, err := m.command(c, f, m.ffmpeg, a...).CombinedOutput(); err != nil {
 			return fmt.Errorf("%w: %.300s", ErrKind, b)

@@ -83,7 +83,13 @@ func (s *Server) videoList(w http.ResponseWriter, r *http.Request, v viewer) err
 		return err
 	}
 	defer f.Close()
-	q := r.URL.Query()
+	// Each row of the list has the address, so it gets only the values that Koppu knows.
+	q, all := url.Values{}, r.URL.Query()
+	for _, k := range []string{"p", "id", "a", "c", "h", "t"} {
+		if v := all.Get(k); all.Has(k) && (k == "p" || len(v) <= 40) {
+			q.Set(k, v)
+		}
+	}
 	start, _ := strconv.ParseFloat(q.Get("t"), 64)
 	b, err := s.vid.Playlist(r.Context(), f, options(q), start, func(n int) string {
 		q.Set("n", strconv.Itoa(n))

@@ -31,6 +31,10 @@ var (
 	ErrPart = errors.New("this part of the video does not exist")
 )
 
+// longest is the limit for the length of a film in seconds. A harmful file can tell any
+// length, and the list of the parts needs memory for it.
+const longest = 24 * 3600
+
 // Info tells which tracks a file has. The index of a track is its place in the file.
 type Info struct {
 	Length   float64   `json:"length"` // seconds
@@ -77,6 +81,7 @@ type Maker struct {
 	frames  chan struct{}
 	probes  chan struct{}
 	reads   chan struct{}
+	scans   chan struct{}
 	jobs    int // the limit for conversions at the same time
 	active  atomic.Int32
 }
@@ -85,6 +90,7 @@ type Maker struct {
 type fact struct {
 	info *Info
 	keys []float64 // the times of the key frames; nil if not read yet
+	none bool      // the server cannot find the key frames
 	used time.Time
 }
 
@@ -102,7 +108,7 @@ func New(dir string, convert bool) (*Maker, error) {
 		return nil, err
 	}
 	m := &Maker{dir: dir, convert: convert, known: map[string]*fact{}, streams: map[string]*stream{}, work: map[string]*call{},
-		frames: make(chan struct{}, 2), reads: make(chan struct{}, 2), probes: make(chan struct{}, 4), jobs: max(1, min(4, runtime.NumCPU()/4))}
+		frames: make(chan struct{}, 2), reads: make(chan struct{}, 2), scans: make(chan struct{}, 2), probes: make(chan struct{}, 4), jobs: max(1, min(4, runtime.NumCPU()/4))}
 	m.ffmpeg, _ = exec.LookPath("ffmpeg")
 	m.ffprobe, _ = exec.LookPath("ffprobe")
 	if m.Ready() {
@@ -276,7 +282,10 @@ func read(b []byte) (*Info, error) {
 			}
 		}
 	}
-	if i.Video.Index < 0 || i.Length <= 0 {
+	if i.Format == "mkv" {
+		i.Length -= i.start // An MKV file has the time of its end, and not its length.
+	}
+	if i.Video.Index < 0 || i.Length <= 0 || i.Length > longest {
 		return nil, ErrKind
 	}
 	for _, c := range p.Chapters {

@@ -18,9 +18,45 @@ import (
 // keyframes gives the times of the key frames in seconds from the start of the film.
 func (m *Maker) keyframes(ctx context.Context, f *os.File, key string, i *Info) ([]float64, error) {
 	k := m.fact(key)
-	if k != nil && k.keys != nil {
-		return k.keys, nil
+	if k == nil { // Many other films came in this moment.
+		return m.findKeys(ctx, f, i)
 	}
+	known := func() ([]float64, bool) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return k.keys, k.none
+	}
+	if t, none := known(); t != nil || none {
+		return t, kindIf(none)
+	}
+	err := m.once(ctx, "keys "+key, func() error {
+		if t, none := known(); t != nil || none {
+			return kindIf(none)
+		}
+		t, err := m.findKeys(ctx, f, i)
+		if err != nil && ctx.Err() != nil {
+			return context.Canceled // The client went away. The next one tries again.
+		}
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		k.keys, k.none = t, err != nil
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	t, _ := known()
+	return t, nil
+}
+
+func kindIf(bad bool) error {
+	if bad {
+		return ErrKind
+	}
+	return nil
+}
+
+func (m *Maker) findKeys(ctx context.Context, f *os.File, i *Info) ([]float64, error) {
 	st, err := f.Stat()
 	if err != nil {
 		return nil, err
@@ -44,16 +80,17 @@ func (m *Maker) keyframes(ctx context.Context, f *os.File, key string, i *Info) 
 	if len(t) == 0 || t[0] > 30 { // A useful list starts at the start.
 		return nil, ErrKind
 	}
-	if k != nil {
-		m.mu.Lock()
-		k.keys = t
-		m.mu.Unlock()
-	}
 	return t, nil
 }
 
 // scan reads the complete file. A conversion is better than a long wait.
 func (m *Maker) scan(ctx context.Context, f *os.File, i *Info) ([]float64, error) {
+	select {
+	case m.scans <- struct{}{}:
+		defer func() { <-m.scans }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	ctx, stop := context.WithTimeout(ctx, 15*time.Second)
 	defer stop()
 	c := m.command(ctx, f, m.ffprobe, append(input("-select_streams", "v:0"), "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0")...)

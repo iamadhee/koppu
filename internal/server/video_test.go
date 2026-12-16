@@ -68,6 +68,11 @@ func TestVideo(t *testing.T) {
 	c.status(404, "GET", "/api/video/part?id=x&n=99&a=1&"+p, nil)
 	c.status(400, "GET", "/api/video/part?n=0&a=1&"+p, nil)
 	c.status(404, "GET", "/api/video/list?id=x&a=7&"+p, nil)
+	// A long address must not make a long list, because each row has the address.
+	long := strings.Repeat("z", 20000)
+	if l := c.ok("GET", "/api/video/list?a=1&h=144&id="+long+"&x="+long+"&"+p, nil); len(l) > 5000 {
+		t.Errorf("the list has %d bytes", len(l))
+	}
 }
 
 // No route for videos gives a file to a person without access to it.
