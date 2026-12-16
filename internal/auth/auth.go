@@ -2,6 +2,7 @@
 package auth
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -66,13 +67,17 @@ type DB struct {
 	sessions map[string]session // the key is the hash of the token
 	fails    map[string][]time.Time
 	argon    chan struct{} // a limit, because each check uses 19 MB of memory
+
+	basic sync.Mutex // one new WebDAV login at a time
+	known map[[32]byte]time.Time
+	salt  []byte
 }
 
 func Open(dir string) (*DB, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	d := &DB{dir: dir, sessions: map[string]session{}, fails: map[string][]time.Time{}, argon: make(chan struct{}, 2)}
+	d := &DB{dir: dir, sessions: map[string]session{}, fails: map[string][]time.Time{}, argon: make(chan struct{}, 2), known: map[[32]byte]time.Time{}, salt: []byte(rand.Text())}
 	if err := d.load(); err != nil {
 		return nil, err
 	}
@@ -107,7 +112,8 @@ func (d *DB) load() error {
 	return nil
 }
 
-func save(p string, v any) error {
+// Save writes v as JSON. The file is always complete, also after a power cut.
+func Save(p string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
@@ -175,7 +181,7 @@ func (d *DB) Add(name, password string, owner bool, grants map[string]string) er
 	if !nameRE.MatchString(name) {
 		return ErrName
 	}
-	h, err := d.hash(password)
+	h, err := d.Hash(password)
 	if err != nil {
 		return err
 	}
@@ -198,7 +204,7 @@ func (d *DB) AddFirst(name, password string) error {
 
 func (d *DB) saveUsers(u []*User) error {
 	p := filepath.Join(d.dir, "users.json")
-	if err := save(p, u); err != nil {
+	if err := Save(p, u); err != nil {
 		return err
 	}
 	d.stamp = time.Time{}
@@ -207,7 +213,7 @@ func (d *DB) saveUsers(u []*User) error {
 
 // SetPassword also ends all sessions of the user.
 func (d *DB) SetPassword(name, password string) error {
-	h, err := d.hash(password)
+	h, err := d.Hash(password)
 	if err != nil {
 		return err
 	}
@@ -253,7 +259,7 @@ func (d *DB) end(user string) {
 			delete(d.sessions, k)
 		}
 	}
-	save(filepath.Join(d.dir, "sessions.json"), d.sessions)
+	Save(filepath.Join(d.dir, "sessions.json"), d.sessions)
 }
 
 // ---------- passwords ----------
@@ -266,7 +272,8 @@ func (d *DB) key(password string, salt []byte) []byte {
 	return argon2.IDKey([]byte(password), salt, aTime, aMem, aPar, 32)
 }
 
-func (d *DB) hash(password string) (string, error) {
+// Hash changes a password into the form that Koppu stores.
+func (d *DB) Hash(password string) (string, error) {
 	if len([]rune(password)) < 8 {
 		return "", ErrShort
 	}
@@ -288,16 +295,19 @@ func (d *DB) check(h, password string) bool {
 
 // ---------- sessions ----------
 
-// Login checks the password and returns a new session token. from is the address
-// of the client. An address or a name can fail 8 times in one minute.
-func (d *DB) Login(name, password, from string) (string, *User, error) {
-	keys := []string{"a:" + from, "n:" + strings.ToLower(name)}
+// noHash is the hash of no password. The check runs also for an unknown name, so the
+// time does not show if a name exists.
+const noHash = "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+
+// Guess checks a password. Each key, such as an address or a name, can fail 8 times
+// in one minute.
+func (d *DB) Guess(hash, password string, keys ...string) error {
 	d.mu.Lock()
 	for _, k := range keys {
 		d.fails[k] = slices.DeleteFunc(d.fails[k], func(t time.Time) bool { return time.Since(t) > time.Minute })
 		if len(d.fails[k]) >= 8 {
 			d.mu.Unlock()
-			return "", nil, ErrSlow
+			return ErrSlow
 		}
 	}
 	// Count first. Thus many requests at the same time cannot pass the limit.
@@ -309,23 +319,86 @@ func (d *DB) Login(name, password, from string) (string, *User, error) {
 		// Remove only the old attempts. If not, many attempts could reset the limit.
 		maps.DeleteFunc(d.fails, func(_ string, t []time.Time) bool { return len(t) == 0 || time.Since(t[len(t)-1]) > time.Minute })
 	}
-	u := d.find(name)
-	h := "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-	if u != nil {
-		h = u.Hash
-	}
 	d.mu.Unlock()
-	// The check runs also for an unknown name, so the time does not show if a name exists.
-	if !d.check(h, password) || u == nil {
-		return "", nil, ErrLogin
+	if !d.check(hash, password) {
+		return ErrLogin
 	}
 	d.mu.Lock()
 	for _, k := range keys {
 		delete(d.fails, k)
 	}
 	d.mu.Unlock()
+	return nil
+}
+
+// verify finds the user of a name and a password. from is the address of the client.
+func (d *DB) verify(name, password, from string) (*User, error) {
+	u, h := d.Find(name), noHash
+	if u != nil {
+		h = u.Hash
+	}
+	if err := d.Guess(h, password, "a:"+from, "n:"+strings.ToLower(name)); err != nil {
+		return nil, err
+	}
+	if u == nil {
+		return nil, ErrLogin
+	}
+	return u, nil
+}
+
+// Login checks the password and returns a new session token.
+func (d *DB) Login(name, password, from string) (string, *User, error) {
+	u, err := d.verify(name, password, from)
+	if err != nil {
+		return "", nil, err
+	}
 	t, err := d.NewSession(u)
 	return t, u, err
+}
+
+// Basic is the login for a client that sends the password with each request. The slow
+// check runs only one time in 10 minutes for the same password.
+func (d *DB) Basic(name, password, from string) (*User, error) {
+	if u := d.remembered(name, password, nil); u != nil {
+		return u, nil
+	}
+	d.basic.Lock()
+	defer d.basic.Unlock()
+	// A client opens many connections. The first one can be complete now.
+	if u := d.remembered(name, password, nil); u != nil {
+		return u, nil
+	}
+	ok, err := d.verify(name, password, from)
+	if err != nil {
+		return nil, err
+	}
+	if u := d.remembered(name, password, ok); u != nil {
+		return u, nil
+	}
+	return nil, ErrLogin
+}
+
+// remembered finds a login from before. If ok is the user of a login that was checked
+// now, it adds that login.
+func (d *DB) remembered(name, password string, ok *User) *User {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	u := d.find(name)
+	if u == nil {
+		return nil
+	}
+	// The key has the stored hash in it, so a new password ends the old login.
+	m := hmac.New(sha256.New, d.salt)
+	fmt.Fprintf(m, "%s\x00%s\x00%s", u.Name, u.Hash, password)
+	k := [32]byte(m.Sum(nil))
+	if ok != nil && ok.Hash == u.Hash { // The password can change during the check.
+		maps.DeleteFunc(d.known, func(_ [32]byte, end time.Time) bool { return time.Now().After(end) })
+		d.known[k] = time.Now().Add(10 * time.Minute)
+	}
+	if time.Now().After(d.known[k]) {
+		return nil
+	}
+	return u
 }
 
 func tokenKey(t string) string { h := sha256.Sum256([]byte(t)); return hex.EncodeToString(h[:]) }
@@ -343,7 +416,7 @@ func (d *DB) NewSession(u *User) (string, error) {
 		return "", ErrUser
 	}
 	d.sessions[tokenKey(t)] = session{u.Name, time.Now().Unix(), tokenKey(u.Hash)[:16]}
-	return t, save(filepath.Join(d.dir, "sessions.json"), d.sessions)
+	return t, Save(filepath.Join(d.dir, "sessions.json"), d.sessions)
 }
 
 // Session returns the user of a token, or nil.
@@ -361,7 +434,7 @@ func (d *DB) Session(token string) *User {
 	if time.Since(time.Unix(s.Seen, 0)) > 24*time.Hour {
 		s.Seen = time.Now().Unix()
 		d.sessions[k] = s
-		save(filepath.Join(d.dir, "sessions.json"), d.sessions)
+		Save(filepath.Join(d.dir, "sessions.json"), d.sessions)
 	}
 	u := d.find(s.User)
 	if u == nil || s.Pass != tokenKey(u.Hash)[:16] {
@@ -374,5 +447,5 @@ func (d *DB) Logout(token string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	delete(d.sessions, tokenKey(token))
-	save(filepath.Join(d.dir, "sessions.json"), d.sessions)
+	Save(filepath.Join(d.dir, "sessions.json"), d.sessions)
 }

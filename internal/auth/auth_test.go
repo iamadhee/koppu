@@ -152,3 +152,53 @@ func TestManyAttemptsDoNotResetTheLimit(t *testing.T) {
 		t.Error("the old attempts stay:", len(d.fails))
 	}
 }
+
+func TestBasic(t *testing.T) {
+	d, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Add("me", "long password", true, nil); err != nil {
+		t.Fatal(err)
+	}
+	// A client opens many connections at the same time with the first login.
+	var wg sync.WaitGroup
+	for range 30 {
+		wg.Go(func() {
+			if _, err := d.Basic("me", "long password", "1"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	start := time.Now()
+	for range 1000 {
+		if _, err := d.Basic("ME", "long password", "1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Error("1000 requests need", d)
+	}
+	if err := d.SetPassword("me", "new password"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Basic("me", "long password", "1"); err == nil {
+		t.Error("the old password works")
+	}
+	if _, err := d.Basic("me", "new password", "1"); err != nil {
+		t.Error(err)
+	}
+	for range 20 {
+		_, err = d.Basic("other", "guess", "2")
+	}
+	if !errors.Is(err, ErrSlow) {
+		t.Error("no limit for attempts", err)
+	}
+	if err := d.Remove("me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Basic("me", "new password", "1"); err == nil {
+		t.Error("a removed user can log in")
+	}
+}
