@@ -133,3 +133,21 @@ test('a visitor adds files', async ({ page, dir, visitor }, info) => {
   await expect(visitor.getByText('Added, 9.0 MB')).toBeVisible();
   expect((await page.request.get(`/raw${dir}/trip/big (2).bin`)).status()).toBe(200);
 });
+
+test('a visitor sees a shared film, and it continues at the same place on this device', async ({ page, visitor }) => {
+  const link = await make(page, '/Files/Films/Coast.mkv');
+  const now = () => visitor.evaluate(() => document.querySelector('video')?.currentTime ?? -1);
+  const asked: string[] = [];
+  visitor.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await visitor.goto(link);
+  await expect(visitor.locator('.time')).toContainText('3:20', { timeout: 10_000 });
+  await visitor.keyboard.press('5');
+  await expect.poll(now, { timeout: 15_000 }).toBeGreaterThanOrEqual(100);
+  if (await visitor.evaluate(() => document.querySelector('video')!.paused)) await visitor.keyboard.press('k');
+  await expect.poll(now, { timeout: 15_000 }).toBeGreaterThan(100.3);
+  await visitor.reload();
+  await expect(visitor.getByText('Continues at 1:4')).toBeVisible();
+  expect(asked.filter((a) => /^\/(api|raw)/.test(a) && !a.startsWith('/api' + link))).toEqual([]);
+  // The place of the visitor is not the place of the owner.
+  expect((await (await page.request.get('/api/video?p=/Files/Films/Coast.mkv')).json()).at).not.toBeCloseTo(100, 0);
+});

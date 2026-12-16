@@ -13,6 +13,18 @@ const ff = (...a) => auth === 'none' && spawnSync('ffmpeg', ['-v', 'error', '-y'
 for (let i = 1; i <= 24; i++) ff('-f', 'lavfi', '-i', `gradients=s=1600x1200:c0=0x${((i * 654321) % 0xffffff).toString(16).padStart(6, '0')}:c1=0x1b6a53:seed=${i}`, '-frames:v', '1', join(f, 'Photos', `IMG_${4200 + i}.jpg`));
 ff('-f', 'lavfi', '-i', 'testsrc=d=20:s=1280x720:r=30', '-f', 'lavfi', '-i', 'sine=d=20', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(f, 'Movies', 'Test film.mp4'));
 ff('-f', 'lavfi', '-i', 'sine=frequency=300:d=30', join(f, 'Voice note.mp3'));
+if (auth === 'none') {
+  // VP9 and Opus play in all test browsers. H.264 does not.
+  mkdirSync(join(f, 'Films'));
+  const t = (s) => new Date(s * 1000).toISOString().slice(11, 19) + ',000';
+  writeFileSync(join(f, 'Films', 'Coast.en.srt'), Array.from({ length: 50 }, (_, i) => `${i + 1}\n${t(i * 4)} --> ${t(i * 4 + 3)}\n${i % 2 ? `Line ${i}` : `<i>Slanted ${i}</i>`}\n`).join('\n'));
+  writeFileSync(join(d, 'chapters'), ';FFMETADATA1\n' + [[0, 80, 'The harbour'], [80, 200, 'Low tide']].map(([a, b, n]) => `[CHAPTER]\nTIMEBASE=1/1\nSTART=${a}\nEND=${b}\ntitle=${n}\n`).join(''));
+  ff('-f', 'lavfi', '-i', 'testsrc2=d=200:s=320x180:r=10', '-f', 'lavfi', '-i', 'sine=d=200:f=300', '-f', 'lavfi', '-i', 'sine=d=200:f=600', '-i', join(f, 'Films', 'Coast.en.srt'), '-i', join(d, 'chapters'),
+    '-map', '0', '-map', '1', '-map', '2', '-map', '3', '-map_chapters', '4', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-g', '40', '-c:a', 'libopus', '-ac', '2', '-c:s', 'srt',
+    '-metadata:s:a:0', 'language=tam', '-metadata:s:a:1', 'language=eng', '-metadata:s:s:0', 'language=eng', join(f, 'Films', 'Coast.mkv'));
+  ff('-f', 'lavfi', '-i', 'testsrc2=d=12:s=320x180:r=10', '-f', 'lavfi', '-i', 'sine=d=12', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-c:a', 'libopus', join(f, 'Films', 'Delta.webm'));
+  ff('-f', 'lavfi', '-i', 'testsrc2=d=30:s=320x240:r=10', '-f', 'lavfi', '-i', 'sine=d=30', '-c:v', 'mpeg4', '-c:a', 'mp3', join(f, 'Films', 'Old.avi'));
+}
 writeFileSync(join(f, 'Movies', 'old.avi'), 'not a film');
 writeFileSync(join(f, 'Documents', 'Balcony garden.md'), '---\ntitle: x\n---\n# Balcony garden\n\nWater the **curry leaf** plant.\n\n- Mint\n\n![p](../Photos/IMG_4201.jpg)\n\n[code](main.go)\n\n<script>window.hacked=1</script><img src=x onerror="window.hacked=1">\n');
 writeFileSync(join(f, 'Documents', 'main.go'), 'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("hello")\n}\n');
