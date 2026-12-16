@@ -63,7 +63,6 @@ type DB struct {
 	dir      string
 	users    []*User
 	stamp    time.Time
-	checked  time.Time
 	sessions map[string]session // the key is the hash of the token
 	fails    map[string][]time.Time
 	argon    chan struct{} // a limit, because each check uses 19 MB of memory
@@ -139,10 +138,7 @@ func Save(p string, v any) error {
 }
 
 func (d *DB) find(name string) *User {
-	if time.Since(d.checked) > 2*time.Second {
-		d.checked = time.Now()
-		d.load()
-	}
+	d.load() // This reads the file only if its time is different.
 	for _, u := range d.users {
 		if strings.EqualFold(u.Name, name) {
 			return u

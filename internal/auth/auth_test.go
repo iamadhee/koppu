@@ -83,7 +83,6 @@ func TestPasswordChangeInAnotherProcess(t *testing.T) {
 	if err := other.SetPassword("owner", "new password"); err != nil {
 		t.Fatal(err)
 	}
-	d.checked = time.Time{} // The server reads the file every 2 seconds.
 	if d.Session(tok) != nil {
 		t.Error("the old session continues")
 	}
@@ -124,7 +123,6 @@ func TestGrants(t *testing.T) {
 	if err := d2.Remove("guest"); err != nil {
 		t.Fatal(err)
 	}
-	d.checked = time.Time{}
 	if d.Find("guest") != nil {
 		t.Error("the removed user still has access")
 	}
