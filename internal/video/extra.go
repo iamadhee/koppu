@@ -82,7 +82,7 @@ func (m *Maker) Subs(ctx context.Context, f *os.File, index int) (string, error)
 		// The work continues if the player closes, because the next player needs it too.
 		c, stop := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer stop()
-		a := append(input(), "-nostdin")
+		a := append(input("-copyts"), "-nostdin") // The parts of the film have the original times too.
 		for _, s := range i.Subs {
 			a = append(a, "-map", fmt.Sprint("0:", s.Index), "-c:s", "webvtt", "-f", "webvtt", filepath.Join(tmp, fmt.Sprint(s.Index, ".vtt")))
 		}
@@ -121,6 +121,9 @@ func (m *Maker) Frame(ctx context.Context, f *os.File, at float64) (string, erro
 	step := 10.0 // Pictures nearer than this do not help in a long film.
 	if i.Length < 600 {
 		step = 2
+	}
+	if !(at > 0) { // This is also true for NaN.
+		at = 0
 	}
 	at = step * float64(int(max(0, min(at, i.Length-0.5))/step))
 	out := filepath.Join(m.dir, "frames", key, fmt.Sprint(int(at), ".jpg"))
