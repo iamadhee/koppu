@@ -137,6 +137,20 @@ test('photos: grid, next picture and close with the back button', async ({ page 
   await expect(page).toHaveURL('/Files/Photos');
 });
 
+test('grid: a file without a picture shows its name, and the sort menu marks the order', async ({ page }) => {
+  await page.goto('/Files/Long');
+  await page.getByRole('button', { name: 'Show as grid' }).click();
+  // The file "avi" is not a film, so its picture fails. The tile then shows the icon and the name.
+  const avi = page.locator('.tile', { has: page.getByRole('link', { name: /\.avi$/ }) });
+  await expect(avi.locator('.cap .nm')).toContainText('.avi');
+  await expect(avi.locator('img:not(.thumb)')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Sort' }).click();
+  await expect(page.getByRole('button', { name: /^Name/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /^Size/ })).not.toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: /^Size/ }).click();
+  await expect(page.getByRole('button', { name: /^Size/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('video plays, and a bad video gives a download', async ({ page, wide }) => {
   await page.goto('/Files/Movies');
   await open(page, 'Test film.mp4', wide);

@@ -98,9 +98,12 @@ span.thumb:not(.folder){color:var(--k);background:color-mix(in srgb,var(--k) 13%
 .tile img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .18s}
 .tile .hole{position:absolute;left:0;top:0;width:44px;height:44px;z-index:1}
 .tile .hole i{background:rgb(255 255 255/.35);box-shadow:0 0 0 1.5px #fff,0 0 5px rgb(0 0 0/.55)}
+/* A tile without a picture has the normal hole of a row. */
+.tile:has(.cap) .hole i{background:var(--hole);box-shadow:inset 0 0 0 1.5px var(--hole-ring)}
 .tile.on{background:var(--cord)}.tile.on img{transform:scale(.86);border-radius:6px}
 .tile.on .hole i{background:var(--cord);box-shadow:0 0 0 1.5px var(--cord-edge)}
 .tile .open{position:absolute;inset:0}
+.tile .cap .nm{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
 .tile .cap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px;font-size:14px;color:var(--soft);text-align:center;overflow-wrap:anywhere;line-height:1.15}
 .tile .dur{position:absolute;right:6px;bottom:5px;color:#fff;font-size:13px;font-weight:600;text-shadow:0 0 4px #000}
 

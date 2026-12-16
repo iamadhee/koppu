@@ -11,7 +11,7 @@
 
   const OVER = 8;
   const MOVE = 'application/x-koppu';
-  let el = $state<HTMLElement>(), width = $state(innerWidth), from = $state(0), to = $state(30);
+  let el = $state<HTMLElement>(), broken = $state(new Set<string>()), width = $state(innerWidth), from = $state(0), to = $state(30);
 
   const grid = $derived(app.grid && !app.top);
   const gap = $derived(app.wide ? 5 : 3);
@@ -182,11 +182,11 @@
         {#if grid}
           <div class="tile" class:on class:cursor={app.wide && i === app.cur} class:into={over === i} role="row" aria-rowindex={i + 1} aria-selected={on} tabindex="-1" data-i={i} style:height="{pitch - gap}px"
             draggable={app.wide} ondragstart={(e) => dragstart(e, it)} ondragover={(e) => dragover(e, i)} ondragleave={dragleave} ondrop={(e) => drop(e, i)}>
-            {#if !it[1] && hasThumb(it[0], !!app.me?.videoThumbs)}
-              <img src={thumbURL(app.at(it[0]), it[3])} alt="" decoding="async" onerror={(e) => ((e.currentTarget as HTMLElement).style.visibility = 'hidden')} />
+            {#if !it[1] && hasThumb(it[0], !!app.me?.videoThumbs) && !broken.has(it[0])}
+              <img src={thumbURL(app.at(it[0]), it[3])} alt="" decoding="async" onerror={() => (broken = new Set(broken).add(it[0]))} />
               {#if kind(it) === 'video'}<span class="dur"><Icon n="play" /></span>{/if}
             {:else}
-              <span class="cap"><Thumb item={it} dir={app.path} />{it[0]}</span>
+              <span class="cap"><Thumb item={it} dir={app.path} /><span class="nm">{it[0]}</span></span>
             {/if}
             <a class="open" href={it[1] ? app.href(app.at(it[0])) : app.href(app.path, it[0])} aria-label="Open {it[0]}" onclick={(e) => click(e, i)} onpointerenter={() => near(it)} draggable="false"></a>
             <button class="hole" role="checkbox" aria-checked={on} aria-label="Select {it[0]}" onclick={(e) => app.tie(i, e.shiftKey)}><i></i></button>
