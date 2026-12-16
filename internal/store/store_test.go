@@ -250,3 +250,70 @@ func TestTrashStaysInItsFolder(t *testing.T) {
 		t.Error(to, err)
 	}
 }
+
+func TestPutKeepsTheOldVersion(t *testing.T) {
+	s, d := setup(t)
+	put := func(p, text string, keep bool) error {
+		t.Helper()
+		l := loc(t, s, p)
+		tmp := l.Dir().Join(Private + "new")
+		must(t, tmp.Root.WriteFile(tmp.Rel, []byte(text), 0o600))
+		return l.Put(tmp, "me", keep)
+	}
+	must(t, put("/A/new.txt", "first", true))
+	must(t, os.Chmod(d+"/a/one.txt", 0o640))
+	must(t, put("/A/one.txt", "1", true))
+	if got := read(t, d+"/a/one.txt") + read(t, d+"/a/new.txt"); got != "1first" {
+		t.Error(got)
+	}
+	if st, _ := os.Stat(d + "/a/one.txt"); st.Mode().Perm() != 0o640 {
+		t.Error("the new file has different rights", st.Mode())
+	}
+	tr := s.Folders[0].ListTrash()
+	if len(tr) != 1 || tr[0].Name != "one.txt" || tr[0].Size != 3 {
+		t.Fatal(tr)
+	}
+	to, err := s.Restore(tr[0].ID)
+	must(t, err)
+	if to.Rel != "one (2).txt" || read(t, d+"/a/one (2).txt") != "one" {
+		t.Error("the old version is not correct", to.Rel)
+	}
+	must(t, put("/A/one.txt", "2", false))
+	if n := len(s.Folders[0].ListTrash()); n != 0 {
+		t.Error("the trash has", n)
+	}
+	if err := put("/A/sub", "x", true); !errors.Is(err, ErrNotFile) {
+		t.Error("a file replaced a directory", err)
+	}
+	if err := loc(t, s, "/RO/r.txt").Put(loc(t, s, "/RO/x"), "me", true); !errors.Is(err, ErrReadOnly) {
+		t.Error(err)
+	}
+}
+
+func TestMoveTo(t *testing.T) {
+	s, d := setup(t)
+	move := func(a, b string) error { return loc(t, s, a).MoveTo(t.Context(), loc(t, s, b)) }
+	must(t, move("/A/one.txt", "/A/sub/1.txt"))
+	must(t, move("/A/sub", "/B/other")) // a different folder
+	must(t, move("/B/other/1.txt", "/B/other/2.txt"))
+	if read(t, d+"/b/other/2.txt") != "one" || read(t, d+"/b/other/two.txt") != "two" {
+		t.Error("the files are not correct")
+	}
+	if _, err := os.Stat(d + "/a/sub"); err == nil {
+		t.Error("the source is still there")
+	}
+	for _, x := range [][2]string{{"/B/other/2.txt", "/B/other/two.txt"}, {"/B/other", "/B/other/in"}, {"/B/other", "/A"}, {"/B/other", "/RO/x"}, {"/RO/r.txt", "/B/r.txt"}, {"/B/other", "/A/none/x"}, {"/B/none", "/A/x"}} {
+		if err := move(x[0], x[1]); err == nil {
+			t.Error("no error for", x)
+		}
+	}
+	if read(t, d+"/b/other/2.txt") != "one" || read(t, d+"/b/other/two.txt") != "two" {
+		t.Error("a move with an error changed a file")
+	}
+	for _, p := range []string{"/a", "/b"} {
+		l, _ := filepath.Glob(d + p + "/" + Private + "*")
+		if len(l) > 0 {
+			t.Error("temporary files stay", l)
+		}
+	}
+}

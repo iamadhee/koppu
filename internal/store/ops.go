@@ -33,23 +33,27 @@ func Claim(dir Loc, name string, isDir bool) (Loc, error) {
 			n = fmt.Sprintf("%s (%d)%s", stem, i, ext)
 		}
 		l := dir.Join(n)
-		var err error
-		if isDir {
-			err = l.Root.Mkdir(l.Rel, 0o777)
-		} else {
-			var f *os.File
-			if f, err = l.Root.OpenFile(l.Rel, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o666); err == nil {
-				err = f.Close()
-			}
-		}
+		err := l.claim(isDir)
 		if err == nil {
 			return l, nil
 		}
-		if !errors.Is(err, fs.ErrExist) {
-			return Loc{}, Clean(err)
+		if !errors.Is(err, ErrExists) {
+			return Loc{}, err
 		}
 	}
 	return Loc{}, ErrExists
+}
+
+// claim makes an empty file or directory with this exact name.
+func (l Loc) claim(isDir bool) error {
+	if isDir {
+		return Clean(l.Root.Mkdir(l.Rel, 0o777))
+	}
+	f, err := l.Root.OpenFile(l.Rel, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o666)
+	if err != nil {
+		return Clean(err)
+	}
+	return Clean(f.Close())
 }
 
 func (l Loc) Mkdir() error {
@@ -152,26 +156,95 @@ func (l Loc) Move(ctx context.Context, dir Loc, progress func(int64)) (Loc, erro
 	return to, Clean(l.Root.RemoveAll(l.Rel))
 }
 
+// MoveTo moves an item to an exact place. It fails if an item has this name.
+func (l Loc) MoveTo(ctx context.Context, to Loc) error {
+	if !l.Write || !to.Write {
+		return ErrReadOnly
+	}
+	if l.IsRoot() || to.IsRoot() || to.Within(l) && to.Rel != l.Rel || !ValidName(to.Base()) {
+		return ErrBadPath
+	}
+	if l.Dir().Virtual() == to.Dir().Virtual() {
+		_, err := l.Rename(to.Base())
+		return err
+	}
+	st, err := l.Root.Lstat(l.Rel)
+	if err != nil {
+		return Clean(err)
+	}
+	if l.Folder == to.Folder {
+		if err := to.claim(st.IsDir()); err != nil {
+			return err
+		}
+		if err := l.replace(to); err == nil || !errors.Is(err, syscall.EXDEV) {
+			return err
+		}
+	}
+	tmp, isDir, err := l.copyTmp(ctx, to.Dir(), nil)
+	if err != nil {
+		return err
+	}
+	if err = to.claim(isDir); err == nil {
+		err = tmp.replace(to)
+	}
+	if err != nil {
+		tmp.Root.RemoveAll(tmp.Rel)
+		return err
+	}
+	return Clean(l.Root.RemoveAll(l.Rel))
+}
+
+// Put gives the complete file tmp, from the same directory, the name of l. If a file
+// has this name, it is replaced in one step. With keep, its old content goes to the trash.
+func (l Loc) Put(tmp Loc, by string, keep bool) error {
+	if !l.Write {
+		return ErrReadOnly
+	}
+	if l.IsRoot() || !ValidName(l.Base()) {
+		return ErrBadPath
+	}
+	old, err := l.Root.Lstat(l.Rel)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err = l.claim(false); err == nil {
+			return tmp.replace(l)
+		}
+		if !errors.Is(err, ErrExists) {
+			return err
+		}
+		old, err = l.Root.Lstat(l.Rel) // Another request made the file at the same time.
+	}
+	if err != nil {
+		return Clean(err)
+	}
+	if old.IsDir() {
+		return ErrNotFile
+	}
+	if old.Mode().IsRegular() {
+		tmp.Root.Chmod(tmp.Rel, old.Mode().Perm())
+	}
+	if keep && old.Size() > 0 {
+		_, err = l.toTrash(by, 0, func(item string) error {
+			// With a second link, the file keeps its name until the new content is there.
+			if l.Root.Link(l.Rel, item) == nil {
+				return nil
+			}
+			return l.Root.Rename(l.Rel, item)
+		})
+		if err != nil && !errors.Is(err, ErrDevice) {
+			return err
+		}
+	}
+	return Clean(tmp.Root.Rename(tmp.Rel, l.Rel))
+}
+
 // Copy copies an item into a directory. On Linux, the kernel copies the data.
 // If the copy fails, it removes the partial copy.
 func (l Loc) Copy(ctx context.Context, dir Loc, progress func(int64)) (Loc, error) {
-	if !dir.Write {
-		return Loc{}, ErrReadOnly
-	}
-	if l.IsRoot() || dir.Within(l) {
-		return Loc{}, ErrBadPath
-	}
-	st, err := l.Root.Stat(l.Rel)
+	tmp, isDir, err := l.copyTmp(ctx, dir, progress)
 	if err != nil {
-		return Loc{}, Clean(err)
+		return Loc{}, err
 	}
-	// The copy has a private name until it is complete.
-	tmp := dir.Join(Private + "copy-" + rand.Text())
-	if err := copyTree(ctx, l, tmp, st, progress); err != nil {
-		tmp.Root.RemoveAll(tmp.Rel)
-		return Loc{}, Clean(err)
-	}
-	to, err := Claim(dir, l.Base(), st.IsDir())
+	to, err := Claim(dir, l.Base(), isDir)
 	if err != nil {
 		tmp.Root.RemoveAll(tmp.Rel)
 		return Loc{}, err
@@ -181,6 +254,26 @@ func (l Loc) Copy(ctx context.Context, dir Loc, progress func(int64)) (Loc, erro
 		return Loc{}, err
 	}
 	return to, nil
+}
+
+// copyTmp copies an item into a directory. The copy has a private name until it is complete.
+func (l Loc) copyTmp(ctx context.Context, dir Loc, progress func(int64)) (tmp Loc, isDir bool, err error) {
+	if !dir.Write {
+		return tmp, false, ErrReadOnly
+	}
+	if l.IsRoot() || dir.Within(l) {
+		return tmp, false, ErrBadPath
+	}
+	st, err := l.Root.Stat(l.Rel)
+	if err != nil {
+		return tmp, false, Clean(err)
+	}
+	tmp = dir.Join(Private + "copy-" + rand.Text())
+	if err := copyTree(ctx, l, tmp, st, progress); err != nil {
+		tmp.Root.RemoveAll(tmp.Rel)
+		return tmp, false, Clean(err)
+	}
+	return tmp, st.IsDir(), nil
 }
 
 func copyTree(ctx context.Context, from, to Loc, st fs.FileInfo, progress func(int64)) error {
@@ -258,6 +351,11 @@ type Trashed struct {
 // Trash moves an item to the trash of its folder. The information file is written
 // first. If the server stops between the two steps, the user's file is still in place.
 func (l Loc) Trash(by string, size int64) (Trashed, error) {
+	return l.toTrash(by, size, func(item string) error { return l.Root.Rename(l.Rel, item) })
+}
+
+// toTrash makes a place in the trash. Then fill puts the item there.
+func (l Loc) toTrash(by string, size int64, fill func(item string) error) (Trashed, error) {
 	if !l.Write {
 		return Trashed{}, ErrReadOnly
 	}
@@ -279,7 +377,7 @@ func (l Loc) Trash(by string, size int64) (Trashed, error) {
 	}
 	b, _ := json.Marshal(t)
 	if err = l.Root.WriteFile(path.Join(d, "info.json"), b, 0o600); err == nil {
-		err = l.Root.Rename(l.Rel, path.Join(d, "item"))
+		err = fill(path.Join(d, "item"))
 	}
 	if err != nil {
 		l.Root.RemoveAll(d)

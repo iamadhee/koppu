@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 )
 
 // Private is the prefix of the files that Koppu makes in a folder.
@@ -133,6 +134,7 @@ type Entry struct {
 	Link  bool
 	Size  int64
 	Mtime int64
+	Nano  int64 // the same time in nanoseconds
 }
 
 // ReadDir lists a directory from the disk. The order is not specified.
@@ -183,7 +185,7 @@ func (l Loc) entries(dir *os.Root, list []string) []Entry {
 		if !st.IsDir() && !st.Mode().IsRegular() {
 			continue
 		}
-		en := Entry{Name: n, Dir: st.IsDir(), Link: link, Mtime: st.ModTime().Unix()}
+		en := Entry{Name: n, Dir: st.IsDir(), Link: link, Mtime: st.ModTime().Unix(), Nano: st.ModTime().UnixNano()}
 		if !en.Dir {
 			en.Size = st.Size()
 		}
@@ -203,6 +205,8 @@ func Clean(err error) error {
 		return ErrExists
 	case strings.HasSuffix(err.Error(), "path escapes from parent"): // os does not export this error.
 		return ErrNotFound
+	case strings.HasSuffix(err.Error(), "not a directory"): // The same for a root.
+		return syscall.ENOTDIR
 	}
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
