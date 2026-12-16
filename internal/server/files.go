@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/iamadhee/koppu/internal/auth"
+	"github.com/iamadhee/koppu/internal/index"
 	"github.com/iamadhee/koppu/internal/store"
 	"github.com/iamadhee/koppu/internal/thumb"
 	"golang.org/x/sys/unix"
@@ -41,11 +42,14 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, u *auth.User) erro
 	if err != nil {
 		return err
 	}
-	dirs := s.ix.Dirs(l)
+	return s.sendList(w, r, list, s.ix.Dirs(l), l.Write && u.CanWrite(l.Name))
+}
+
+func (s *Server) sendList(w http.ResponseWriter, r *http.Request, list []store.Entry, dirs map[string]index.DirInfo, write bool) error {
 	sortEntries(list)
 	b := make([]byte, 0, 64+len(list)*64)
 	b = append(b, `{"write":`...)
-	b = strconv.AppendBool(b, l.Write && u.CanWrite(l.Name))
+	b = strconv.AppendBool(b, write)
 	b = append(b, `,"ready":`...)
 	b = strconv.AppendBool(b, s.ix.Ready())
 	b = append(b, `,"items":[`...)
@@ -180,11 +184,15 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u *auth.User) er
 }
 
 func (s *Server) thumb(w http.ResponseWriter, r *http.Request, u *auth.User) error {
-	q := r.URL.Query()
-	l, err := s.loc(u, q.Get("p"), false)
+	l, err := s.loc(u, r.URL.Query().Get("p"), false)
 	if err != nil {
 		return err
 	}
+	return s.sendThumb(w, r, l)
+}
+
+func (s *Server) sendThumb(w http.ResponseWriter, r *http.Request, l store.Loc) error {
+	q := r.URL.Query()
 	n, _ := strconv.Atoi(q.Get("s"))
 	p, err := s.th.Get(r.Context(), l, thumb.Size(n))
 	if err != nil {
@@ -206,28 +214,40 @@ var types = map[string]string{
 	".vtt": "text/vtt; charset=utf-8", ".srt": "text/plain; charset=utf-8", ".json": "application/json", ".zip": "application/zip",
 }
 
-// raw sends the content of a file. The kernel sends it directly from the disk.
+func fileType(name string) string {
+	if t := types[strings.ToLower(path.Ext(name))]; t != "" {
+		return t
+	}
+	return "application/octet-stream"
+}
+
+// etag changes with the content of a file.
+func etag(size, nano int64) string {
+	return `"` + strconv.FormatInt(size, 36) + "-" + strconv.FormatInt(nano, 36) + `"`
+}
+
 func (s *Server) raw(w http.ResponseWriter, r *http.Request, u *auth.User) error {
 	l, err := s.loc(u, "/"+r.PathValue("path"), false)
 	if err != nil {
 		return err
 	}
+	return sendFile(w, r, l)
+}
+
+// sendFile sends the content of a file. The kernel sends it directly from the disk.
+func sendFile(w http.ResponseWriter, r *http.Request, l store.Loc) error {
 	f, st, err := l.Open()
 	if err != nil {
 		return err
 	}
 	defer f.Close()
 	h := w.Header()
-	t := types[strings.ToLower(path.Ext(l.Base()))]
-	if t == "" {
-		t = "application/octet-stream"
-	}
-	h.Set("Content-Type", t)
+	h.Set("Content-Type", fileType(l.Base()))
 	// A file can be a web page with harmful code. These rules stop its scripts and
 	// do not let it use the session of the user.
 	h.Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:")
 	h.Set("Cache-Control", "private, no-cache")
-	h.Set("ETag", `"`+strconv.FormatInt(st.Size(), 36)+"-"+strconv.FormatInt(st.ModTime().UnixNano(), 36)+`"`)
+	h.Set("ETag", etag(st.Size(), st.ModTime().UnixNano()))
 	if r.URL.Query().Has("dl") {
 		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": l.Base()}))
 	}
@@ -235,13 +255,17 @@ func (s *Server) raw(w http.ResponseWriter, r *http.Request, u *auth.User) error
 	return nil
 }
 
-// zip sends items as one ZIP file while it reads them. It does not compress,
-// because most large files are already compressed. Thus it is as fast as the disk.
 func (s *Server) zip(w http.ResponseWriter, r *http.Request, u *auth.User) error {
 	ls, err := s.locs(u, r.URL.Query()["p"], false)
 	if err != nil {
 		return err
 	}
+	return sendZip(w, r, ls)
+}
+
+// sendZip sends items as one ZIP file while it reads them. It does not compress,
+// because most large files are already compressed. Thus it is as fast as the disk.
+func sendZip(w http.ResponseWriter, r *http.Request, ls []store.Loc) error {
 	name := ls[0].Base()
 	if len(ls) > 1 {
 		name = "Koppu " + time.Now().Format("2006-01-02 15.04")
@@ -347,6 +371,7 @@ func (s *Server) rename(w http.ResponseWriter, r *http.Request, u *auth.User) er
 	if err != nil {
 		return err
 	}
+	s.moved(l, to)
 	s.refresh(l.Dir())
 	reply(w, 200, map[string]string{"path": to.Virtual()})
 	return nil

@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -13,11 +14,12 @@ import (
 
 // Config is the content of koppu.yaml.
 type Config struct {
-	Listen    string         `yaml:"listen"`
-	Data      string         `yaml:"data"`
-	Folders   []FolderConfig `yaml:"folders"`
-	TrashDays int            `yaml:"trash_days"`
-	Auth      AuthConfig     `yaml:"auth"`
+	Listen     string         `yaml:"listen"`
+	Data       string         `yaml:"data"`
+	Folders    []FolderConfig `yaml:"folders"`
+	TrashDays  int            `yaml:"trash_days"`
+	ShareLinks bool           `yaml:"share_links"`
+	Auth       AuthConfig     `yaml:"auth"`
 }
 
 type FolderConfig struct {
@@ -42,7 +44,7 @@ type ProxyConfig struct {
 
 // LoadConfig reads the file if it exists, then the environment, and checks the result.
 func LoadConfig(file string) (*Config, error) {
-	c := &Config{Listen: ":8080", Data: "./data", TrashDays: 30, Auth: AuthConfig{Mode: "password"}}
+	c := &Config{Listen: ":8080", Data: "./data", TrashDays: 30, ShareLinks: true, Auth: AuthConfig{Mode: "password"}}
 	if file != "" {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -55,6 +57,15 @@ func LoadConfig(file string) (*Config, error) {
 	for k, p := range map[string]*string{"KOPPU_LISTEN": &c.Listen, "KOPPU_DATA": &c.Data, "KOPPU_AUTH": &c.Auth.Mode} {
 		if v := os.Getenv(k); v != "" {
 			*p = v
+		}
+	}
+	for k, p := range map[string]*bool{"KOPPU_SHARE_LINKS": &c.ShareLinks} {
+		switch v := os.Getenv(k); v {
+		case "":
+		case "on", "off":
+			*p = v == "on"
+		default:
+			return nil, fmt.Errorf("%s: %q must be on or off", k, v)
 		}
 	}
 	if v := os.Getenv("KOPPU_FOLDERS"); v != "" { // "Files=/files,Photos=/photos:ro"
@@ -88,6 +99,10 @@ func (c *Config) Check() error {
 	c.Data = data
 	for i := range c.Folders {
 		f := &c.Folders[i]
+		// The web app shows a folder at the address /NAME.
+		if slices.Contains([]string{"api", "assets", "healthz", "pdf", "raw", "s"}, f.Name) {
+			return fmt.Errorf("the folder name %q is not possible, because Koppu uses the address /%s", f.Name, f.Name)
+		}
 		if f.Path, err = filepath.Abs(f.Path); err != nil {
 			return err
 		}

@@ -41,7 +41,7 @@ func start(t *testing.T, change func(*Config)) *env {
 	os.WriteFile(d+"/files/sub/b.txt", []byte("bbb"), 0o644)
 	os.WriteFile(d+"/files/page.html", []byte("<script>alert(1)</script>"), 0o644)
 	os.WriteFile(d+"/photos/p.txt", []byte("photo"), 0o644)
-	c := &Config{Listen: ":0", Data: d + "/data", TrashDays: 30, Auth: AuthConfig{Mode: "password"},
+	c := &Config{Listen: ":0", Data: d + "/data", TrashDays: 30, ShareLinks: true, Auth: AuthConfig{Mode: "password"},
 		Folders: []FolderConfig{{"Files", d + "/files", false}, {"Photos", d + "/photos", false}, {"Read", d + "/photos", true}}}
 	if change != nil {
 		change(c)
@@ -64,6 +64,7 @@ func start(t *testing.T, change func(*Config)) *env {
 type client struct {
 	e      *env
 	cookie string
+	link   *http.Cookie
 	header map[string]string
 }
 
@@ -85,6 +86,9 @@ func (c *client) do(method, p string, body any) (int, string, http.Header) {
 	if c.cookie != "" {
 		q.AddCookie(&http.Cookie{Name: "koppu", Value: c.cookie})
 	}
+	if c.link != nil && strings.HasPrefix(p, c.link.Path) {
+		q.AddCookie(c.link)
+	}
 	for k, v := range c.header {
 		q.Header.Set(k, v)
 	}
@@ -95,7 +99,11 @@ func (c *client) do(method, p string, body any) (int, string, http.Header) {
 	defer a.Body.Close()
 	b, _ := io.ReadAll(a.Body)
 	for _, k := range a.Cookies() {
-		c.cookie = k.Value
+		if k.Name == "koppu" {
+			c.cookie = k.Value
+		} else {
+			c.link = k
+		}
 	}
 	return a.StatusCode, string(b), a.Header
 }
@@ -140,7 +148,7 @@ func (e *env) guest(grants map[string]string) *client {
 func TestEachRouteNeedsLogin(t *testing.T) {
 	e := start(t, nil)
 	c := &client{e: e}
-	for _, r := range []string{"GET /api/list?p=/Files", "GET /api/search?q=a", "GET /raw/Files/a.txt", "GET /api/thumb?p=/Files/a.txt", "GET /api/zip?p=/Files", "GET /api/trash", "GET /api/events", "GET /api/jobs/x",
+	for _, r := range []string{"GET /api/list?p=/Files", "GET /api/search?q=a", "GET /raw/Files/a.txt", "GET /api/thumb?p=/Files/a.txt", "GET /api/zip?p=/Files", "GET /api/trash", "GET /api/events", "GET /api/jobs/x", "GET /api/links", "POST /api/links", "DELETE /api/links/x",
 		"POST /api/mkdir", "POST /api/rename", "POST /api/move", "POST /api/copy", "POST /api/trash", "POST /api/trash/restore", "POST /api/trash/purge", "POST /api/uploads", "POST /api/password", "POST /api/uploads/x", "PUT /api/uploads/x/0", "PUT /api/file", "DELETE /api/uploads/x", "DELETE /api/jobs/x"} {
 		m, p, _ := strings.Cut(r, " ")
 		c.status(401, m, p, nil)
@@ -245,6 +253,7 @@ func TestRaw(t *testing.T) {
 		t.Error(h.Get("Content-Disposition"))
 	}
 	c.status(400, "GET", "/raw/Files/sub", nil)
+	c.status(400, "GET", "/api/list?p=/Files/a.txt", nil)
 	c.status(404, "GET", "/raw/Files/none", nil)
 }
 

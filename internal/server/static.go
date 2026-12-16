@@ -32,6 +32,9 @@ func static(web fs.FS) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Content-Security-Policy", pageRules)
+		if strings.HasPrefix(r.URL.Path, "/s/") { // A share link is not for a search engine.
+			h.Set("X-Robots-Tag", "noindex, nofollow")
+		}
 		if t := webTypes[path.Ext(p)]; t != "" {
 			h.Set("Content-Type", t)
 		}

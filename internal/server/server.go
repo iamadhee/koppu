@@ -17,6 +17,7 @@ import (
 
 	"github.com/iamadhee/koppu/internal/auth"
 	"github.com/iamadhee/koppu/internal/index"
+	"github.com/iamadhee/koppu/internal/share"
 	"github.com/iamadhee/koppu/internal/store"
 	"github.com/iamadhee/koppu/internal/thumb"
 	"github.com/iamadhee/koppu/internal/upload"
@@ -29,6 +30,7 @@ type Server struct {
 	up     *upload.Manager
 	th     *thumb.Maker
 	db     *auth.DB
+	links  *share.DB
 	hub    hub
 	jobs   jobs
 	ctx    context.Context
@@ -48,6 +50,9 @@ func New(ctx context.Context, cfg *Config, web fs.FS) (*Server, error) {
 	}
 	s := &Server{cfg: cfg, st: st, ix: index.New(st), ctx: ctx}
 	if s.db, err = auth.Open(cfg.Data); err != nil {
+		return nil, err
+	}
+	if s.links, err = share.Open(cfg.Data); err != nil {
 		return nil, err
 	}
 	if s.up, err = upload.New(st, filepath.Join(cfg.Data, "uploads")); err != nil {
@@ -72,6 +77,7 @@ func (s *Server) daily() {
 	for {
 		s.st.PurgeOld(time.Duration(s.cfg.TrashDays) * 24 * time.Hour)
 		s.up.Expire()
+		s.links.Clean()
 		s.th.Clean(90 * 24 * time.Hour)
 		select {
 		case <-s.ctx.Done():
@@ -109,12 +115,29 @@ func (s *Server) Handler() http.Handler {
 	user("POST /api/trash", s.trash)
 	user("POST /api/trash/restore", s.restore)
 	user("POST /api/trash/purge", s.purge)
-	user("PUT /api/file", s.small)
-	user("POST /api/uploads", s.uploadStart)
-	user("PUT /api/uploads/{id}/{part}", s.uploadPart)
-	user("POST /api/uploads/{id}", s.uploadFinish)
-	user("DELETE /api/uploads/{id}", s.uploadCancel)
+	user("PUT /api/file", s.byUser(s.small))
+	user("POST /api/uploads", s.byUser(s.uploadStart))
+	user("PUT /api/uploads/{id}/{part}", s.byUser(s.uploadPart))
+	user("POST /api/uploads/{id}", s.byUser(s.uploadFinish))
+	user("DELETE /api/uploads/{id}", s.byUser(s.uploadCancel))
 	user("GET /api/events", s.events)
+	if s.cfg.ShareLinks {
+		user("GET /api/links", s.linkList)
+		user("POST /api/links", s.linkMake)
+		user("DELETE /api/links/{link}", s.linkStop)
+		// A visitor has no account. These are the only routes that a link opens.
+		m.Handle("GET /api/s/{link}/me", s.visit(s.visitMe, false))
+		m.Handle("POST /api/s/{link}/login", s.visit(s.visitLogin, false))
+		m.Handle("GET /api/s/{link}/list", s.visit(s.visitList, true))
+		m.Handle("GET /api/s/{link}/thumb", s.visit(s.visitThumb, true))
+		m.Handle("GET /api/s/{link}/zip", s.visit(s.visitZip, true))
+		m.Handle("GET /api/s/{link}/raw/{path...}", s.visit(s.visitRaw, true))
+		m.Handle("PUT /api/s/{link}/file", s.visit(s.byVisitor(s.small), true))
+		m.Handle("POST /api/s/{link}/uploads", s.visit(s.byVisitor(s.uploadStart), true))
+		m.Handle("PUT /api/s/{link}/uploads/{id}/{part}", s.visit(s.byVisitor(s.uploadPart), true))
+		m.Handle("POST /api/s/{link}/uploads/{id}", s.visit(s.byVisitor(s.uploadFinish), true))
+		m.Handle("DELETE /api/s/{link}/uploads/{id}", s.visit(s.byVisitor(s.uploadCancel), true))
+	}
 	m.Handle("/api/", http.NotFoundHandler())
 	m.Handle("/", s.static)
 	return http.NewCrossOriginProtection().Handler(m)
@@ -137,16 +160,22 @@ func (s *Server) wrap(h handler, need bool) http.Handler {
 	})
 }
 
-func (s *Server) user(r *http.Request) *auth.User {
+// proxyUser finds the user of a request that needs no password.
+func (s *Server) proxyUser(r *http.Request) *auth.User {
 	if s.cfg.Auth.Mode == "none" {
 		return &auth.User{Name: "owner", Owner: true}
 	}
 	if p := &s.cfg.Auth.Proxy; p.Header != "" && p.trusts(r.RemoteAddr) {
 		if n := p.Users[r.Header.Get(p.Header)]; n != "" {
-			if u := s.db.Find(n); u != nil {
-				return u
-			}
+			return s.db.Find(n)
 		}
+	}
+	return nil
+}
+
+func (s *Server) user(r *http.Request) *auth.User {
+	if u := s.proxyUser(r); u != nil {
+		return u
 	}
 	if c, err := r.Cookie("koppu"); err == nil {
 		return s.db.Session(c.Value)
@@ -170,7 +199,7 @@ var codes = []struct {
 	{upload.ErrHash, 422, "hash"}, {upload.ErrPart, 400, "part"}, {upload.ErrBusy, 409, "busy"}, {upload.ErrOpen, 409, "open"}, {upload.ErrSpace, 507, "space"},
 	{syscall.ENOSPC, 507, "space"}, {syscall.EACCES, 403, "permission"}, {syscall.EPERM, 403, "permission"}, {syscall.ENOTDIR, 400, "bad_path"},
 	{auth.ErrLogin, 401, "bad_login"}, {auth.ErrSlow, 429, "slow"}, {auth.ErrName, 400, "name"}, {auth.ErrShort, 400, "short"}, {auth.ErrTaken, 409, "taken"},
-	{thumb.ErrKind, 415, "kind"}, {errBody, 400, "body"},
+	{thumb.ErrKind, 415, "kind"}, {share.ErrLink, 404, "link"}, {errBody, 400, "body"},
 }
 
 // bodyTime is the limit to receive the body of a small request.
@@ -262,6 +291,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, u *auth.User) error 
 	out := map[string]any{"mode": s.cfg.Auth.Mode, "setup": s.setup != "" && s.db.Empty()}
 	if u != nil {
 		out["user"], out["owner"], out["trashDays"], out["videoThumbs"] = u.Name, u.Owner, s.cfg.TrashDays, s.th.Video()
+		out["links"] = s.cfg.ShareLinks
 		fl := []folderInfo{}
 		for _, f := range s.st.Folders {
 			if u.CanRead(f.Name) {
@@ -324,9 +354,12 @@ func (s *Server) enter(w http.ResponseWriter, r *http.Request, c credentials) er
 	return s.me(w, r, u)
 }
 
+func secure(r *http.Request) bool {
+	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+}
+
 func setCookie(w http.ResponseWriter, r *http.Request, v string, age int) {
-	http.SetCookie(w, &http.Cookie{Name: "koppu", Value: v, Path: "/", MaxAge: age, HttpOnly: true, SameSite: http.SameSiteLaxMode,
-		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"})
+	http.SetCookie(w, &http.Cookie{Name: "koppu", Value: v, Path: "/", MaxAge: age, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: secure(r)})
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, _ *auth.User) error {

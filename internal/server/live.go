@@ -163,6 +163,9 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request, u *auth.User) 
 			if err != nil {
 				break
 			}
+			if move {
+				s.moved(l, n)
+			}
 			j.mu.Lock()
 			j.Paths = append(j.Paths, n.Virtual())
 			j.mu.Unlock()
@@ -236,6 +239,24 @@ func hash(r *http.Request) (uint64, error) {
 	return h, nil
 }
 
+// sender is a person who uploads: a user, or a visitor with a link.
+type sender struct {
+	name   string
+	target func(p string) (store.Loc, error) // the directory of an upload
+	check  func(dir string) (store.Loc, error)
+	path   func(store.Loc) string // the path that the sender knows
+}
+
+type sendHandler func(w http.ResponseWriter, r *http.Request, b sender) error
+
+// byUser lets a user call an upload handler.
+func (s *Server) byUser(h sendHandler) handler {
+	return func(w http.ResponseWriter, r *http.Request, u *auth.User) error {
+		return h(w, r, sender{u.Name, func(p string) (store.Loc, error) { return s.target(u, p) },
+			func(p string) (store.Loc, error) { return s.loc(u, p, true) }, store.Loc.Virtual})
+	}
+}
+
 // target gives the directory of an upload. For a folder upload, it makes the directory.
 func (s *Server) target(u *auth.User, dir string) (store.Loc, error) {
 	l, err := s.loc(u, dir, true)
@@ -251,7 +272,7 @@ func (s *Server) target(u *auth.User, dir string) (store.Loc, error) {
 	return l, nil
 }
 
-func (s *Server) small(w http.ResponseWriter, r *http.Request, u *auth.User) error {
+func (s *Server) small(w http.ResponseWriter, r *http.Request, b sender) error {
 	q := r.URL.Query()
 	h, err := hash(r)
 	if err != nil {
@@ -260,7 +281,7 @@ func (s *Server) small(w http.ResponseWriter, r *http.Request, u *auth.User) err
 	if r.ContentLength < 0 {
 		return errBody
 	}
-	dir, err := s.target(u, q.Get("dir"))
+	dir, err := b.target(q.Get("dir"))
 	if err != nil {
 		return err
 	}
@@ -272,11 +293,11 @@ func (s *Server) small(w http.ResponseWriter, r *http.Request, u *auth.User) err
 		return err
 	}
 	s.ix.Touch(dir)
-	reply(w, 200, map[string]string{"path": to.Virtual()})
+	reply(w, 200, map[string]string{"path": b.path(to)})
 	return nil
 }
 
-func (s *Server) uploadStart(w http.ResponseWriter, r *http.Request, u *auth.User) error {
+func (s *Server) uploadStart(w http.ResponseWriter, r *http.Request, b sender) error {
 	var q struct {
 		Dir, Name   string
 		Size, Mtime int64
@@ -284,11 +305,11 @@ func (s *Server) uploadStart(w http.ResponseWriter, r *http.Request, u *auth.Use
 	if err := body(w, r, &q); err != nil {
 		return err
 	}
-	dir, err := s.target(u, q.Dir)
+	dir, err := b.target(q.Dir)
 	if err != nil {
 		return err
 	}
-	up, err := s.up.Start(u.Name, dir, q.Name, q.Size, q.Mtime)
+	up, err := s.up.Start(b.name, dir, q.Name, q.Size, q.Mtime)
 	if err != nil {
 		return err
 	}
@@ -296,8 +317,8 @@ func (s *Server) uploadStart(w http.ResponseWriter, r *http.Request, u *auth.Use
 	return nil
 }
 
-func (s *Server) uploadPart(w http.ResponseWriter, r *http.Request, u *auth.User) error {
-	up, err := s.up.Get(r.PathValue("id"), u.Name)
+func (s *Server) uploadPart(w http.ResponseWriter, r *http.Request, b sender) error {
+	up, err := s.up.Get(r.PathValue("id"), b.name)
 	if err != nil {
 		return err
 	}
@@ -319,17 +340,17 @@ func (s *Server) uploadPart(w http.ResponseWriter, r *http.Request, u *auth.User
 	return nil
 }
 
-func (s *Server) uploadFinish(w http.ResponseWriter, r *http.Request, u *auth.User) error {
-	if to, ok := s.up.Ended(r.PathValue("id"), u.Name); ok {
-		reply(w, 200, map[string]string{"path": to.Virtual()})
+func (s *Server) uploadFinish(w http.ResponseWriter, r *http.Request, b sender) error {
+	if to, ok := s.up.Ended(r.PathValue("id"), b.name); ok {
+		reply(w, 200, map[string]string{"path": b.path(to)})
 		return nil
 	}
-	up, err := s.up.Get(r.PathValue("id"), u.Name)
+	up, err := s.up.Get(r.PathValue("id"), b.name)
 	if err != nil {
 		return err
 	}
 	// The owner can change the access while the upload runs.
-	dir, err := s.loc(u, up.Dir, true)
+	dir, err := b.check(up.Dir)
 	if err != nil {
 		return err
 	}
@@ -338,12 +359,12 @@ func (s *Server) uploadFinish(w http.ResponseWriter, r *http.Request, u *auth.Us
 		return fmt.Errorf("finish: %w", err)
 	}
 	s.ix.Touch(dir)
-	reply(w, 200, map[string]string{"path": to.Virtual()})
+	reply(w, 200, map[string]string{"path": b.path(to)})
 	return nil
 }
 
-func (s *Server) uploadCancel(w http.ResponseWriter, r *http.Request, u *auth.User) error {
-	up, err := s.up.Get(r.PathValue("id"), u.Name)
+func (s *Server) uploadCancel(w http.ResponseWriter, r *http.Request, b sender) error {
+	up, err := s.up.Get(r.PathValue("id"), b.name)
 	if err != nil {
 		return err
 	}
