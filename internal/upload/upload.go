@@ -32,6 +32,9 @@ const Part = 2 << 20
 
 const maxAge = 7 * 24 * time.Hour
 
+// maxGuest is the limit for the open uploads of one share link.
+const maxGuest = 200
+
 // maxSize is the limit for one file: 16 TiB.
 const maxSize = 16 << 40
 
@@ -41,6 +44,7 @@ var (
 	ErrBusy  = errors.New("this part arrives on a different connection")
 	ErrOpen  = errors.New("some parts are missing")
 	ErrSpace = errors.New("the disk does not have sufficient space")
+	ErrMany  = errors.New("too many uploads are open; try again later")
 )
 
 // Meta describes an upload. The server writes it to the disk once.
@@ -100,8 +104,9 @@ func New(st *store.Store, state string) (*Manager, error) {
 func parts(size int64) int { return int((size + Part - 1) / Part) }
 
 // Start makes a new upload. If the same user started the same file before, it
-// returns that upload, so that the client sends only the missing parts.
-func (m *Manager) Start(user string, dir store.Loc, name string, size, mtime int64) (*Upload, error) {
+// returns that upload, so that the client sends only the missing parts. A guest uses
+// disk space only for the data that arrives.
+func (m *Manager) Start(user string, dir store.Loc, name string, size, mtime int64, guest bool) (*Upload, error) {
 	if !dir.Write {
 		return nil, store.ErrReadOnly
 	}
@@ -113,7 +118,11 @@ func (m *Manager) Start(user string, dir store.Loc, name string, size, mtime int
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	open := 0
 	for _, u := range m.m {
+		if u.User == user {
+			open++
+		}
 		if u.User == user && u.Dir == dir.Virtual() && u.Name == name && u.Size == size && u.Mtime == mtime {
 			u.mu.Lock()
 			done := u.done
@@ -124,6 +133,9 @@ func (m *Manager) Start(user string, dir store.Loc, name string, size, mtime int
 			}
 		}
 	}
+	if guest && open >= maxGuest {
+		return nil, ErrMany
+	}
 	id := rand.Text()
 	u := &Upload{Meta: Meta{id, user, dir.Virtual(), name, size, mtime, store.Private + "upload-" + id}, dir: dir, used: time.Now()}
 	u.have, u.busy, u.left = make([]bool, parts(size)), make([]bool, parts(size)), parts(size)
@@ -131,7 +143,12 @@ func (m *Manager) Start(user string, dir store.Loc, name string, size, mtime int
 	if u.f, err = dir.Root.OpenFile(dir.Join(u.Tmp).Rel, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o666); err != nil {
 		return nil, store.Clean(err)
 	}
-	if err = reserve(u.f, size); err == nil {
+	if guest {
+		err = u.f.Truncate(size)
+	} else {
+		err = reserve(u.f, size)
+	}
+	if err == nil {
 		b, _ := json.Marshal(u.Meta)
 		if err = os.WriteFile(m.file(id, "json"), b, 0o600); err == nil {
 			u.log, err = os.OpenFile(m.file(id, "log"), os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)

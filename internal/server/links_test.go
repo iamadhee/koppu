@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/cespare/xxhash/v2"
 	"github.com/iamadhee/koppu/internal/share"
+	"golang.org/x/sys/unix"
 )
 
 func (c *client) share(body map[string]any) (id, base string) {
@@ -240,5 +242,37 @@ func TestFolderNamesOfTheServer(t *testing.T) {
 	c := &Config{Data: "/srv/data", TrashDays: 1, Auth: AuthConfig{Mode: "password"}, Folders: []FolderConfig{{"dav", "/srv/files", false}}}
 	if c.Check() == nil {
 		t.Error("the address of this folder is the address of WebDAV")
+	}
+}
+
+func TestVisitorCannotFillTheDiskWithoutData(t *testing.T) {
+	e := start(t, nil)
+	o, v := e.owner(), &client{e: e}
+	_, b := o.share(map[string]any{"path": "/Files/sub", "access": "add"})
+	_, free := disk(e.d)
+	big := func(i int, size uint64) int {
+		s, _, _ := v.do("POST", b+"/uploads", map[string]any{"dir": "/", "name": fmt.Sprint(i, ".bin"), "size": size})
+		return s
+	}
+	if s := big(0, free*2); s != 507 {
+		t.Error("the file is larger than the disk", s)
+	}
+	if s := big(1, 100<<20); s != 200 {
+		t.Fatal(s)
+	}
+	l, _ := filepath.Glob(e.d + "/files/sub/.koppu-upload-*")
+	if len(l) != 1 {
+		t.Fatal(l)
+	}
+	var st unix.Stat_t
+	if unix.Stat(l[0], &st); st.Blocks*512 > 1<<20 {
+		t.Error("the visitor uses the disk without data:", st.Blocks*512)
+	}
+	last := 0
+	for i := range 250 {
+		last = big(i+2, 5)
+	}
+	if last != 429 {
+		t.Error("no limit for open uploads", last)
 	}
 }

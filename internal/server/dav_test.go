@@ -367,3 +367,52 @@ type sink struct {
 func (s *sink) Header() http.Header         { return s.h }
 func (s *sink) WriteHeader(int)             {}
 func (s *sink) Write(b []byte) (int, error) { s.n += len(b); return len(b), nil }
+
+func TestDavLockNeedsWriteAccess(t *testing.T) {
+	e := start(t, nil)
+	e.owner()
+	e.guest(map[string]string{"Files": "r"})
+	lock := `<?xml version="1.0"?><D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype><D:owner>%s</D:owner></D:lockinfo>`
+	g, c := e.dav("guest", "guest password"), e.dav("me", "long password")
+	for _, p := range []string{"/dav", "/dav/", "/dav/Files", "/dav/Files/a.txt"} {
+		if s, _, _ := g.do("LOCK", p, []byte(fmt.Sprintf(lock, "x"))); s/100 == 2 {
+			t.Error("a guest without write access locked", p)
+		}
+	}
+	c.status(201, "PUT", "/dav/Files/a.txt", []byte("x"))
+	if _, b, _ := c.with("LOCK", "/dav/Files/a.txt", []byte(fmt.Sprintf(lock, "x")), "Timeout", "Infinite"); !strings.Contains(b, "Second-3600") {
+		t.Error("a lock without an end", b)
+	}
+	if s, _, _ := c.do("LOCK", "/dav/Files/sub/b.txt", []byte(fmt.Sprintf(lock, strings.Repeat("x", 2<<20)))); s/100 == 2 {
+		t.Error("the server keeps a very large text")
+	}
+}
+
+func TestDavAddressWithoutSlash(t *testing.T) {
+	e := start(t, nil)
+	e.owner()
+	if _, b, _ := e.dav("me", "long password").with("PROPFIND", "/dav", nil, "Depth", "1"); !strings.Contains(b, "<D:href>/dav/Files/</D:href>") {
+		t.Error("the list is empty", b)
+	}
+}
+
+func TestDavRestart(t *testing.T) {
+	e := start(t, nil)
+	e.owner()
+	d := &davRequest{s: e.s, u: e.s.db.Find("me"), path: "/Files/sub/big.bin"}
+	f, err := d.create(d.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Write([]byte("a part")) // The server stops here.
+	if l, _ := filepath.Glob(e.d + "/files/sub/.koppu-dav-*"); len(l) != 1 {
+		t.Fatal(l)
+	}
+	if _, err := New(t.Context(), e.s.cfg, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.clean()
+	if l, _ := filepath.Glob(e.d + "/data/dav/*"); len(l) != 0 {
+		t.Error(l)
+	}
+}

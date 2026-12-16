@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"log/slog"
 	"net/http"
 	"os"
 	"slices"
@@ -96,7 +97,11 @@ func (s *Server) linkStop(w http.ResponseWriter, r *http.Request, u *auth.User) 
 }
 
 // moved lets the links of an item follow it.
-func (s *Server) moved(from, to store.Loc) { s.links.Moved(from.Virtual(), to.Virtual()) }
+func (s *Server) moved(from, to store.Loc) {
+	if err := s.links.Moved(from.Virtual(), to.Virtual()); err != nil {
+		slog.Error("cannot save the share links", "error", err)
+	}
+}
 
 // shared finds the item of a link. The link works only while the user who made it
 // has the necessary access.
@@ -317,6 +322,6 @@ func (s *Server) byVisitor(h sendHandler) visitHandler {
 				err = store.ErrNotFound
 			}
 			return l, err
-		}, v.path})
+		}, v.path, true})
 	}
 }

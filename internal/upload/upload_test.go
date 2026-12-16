@@ -52,7 +52,7 @@ func clean(t *testing.T, d, state string, files int) {
 func TestParallelUpload(t *testing.T) {
 	m, dir, d, state := setup(t)
 	b := data(9*Part + 123)
-	u, err := m.Start("me", dir, "x.bin", int64(len(b)), 1_600_000_000_000)
+	u, err := m.Start("me", dir, "x.bin", int64(len(b)), 1_600_000_000_000, false)
 	must(t, err)
 	var wg sync.WaitGroup
 	for n := 9; n >= 0; n-- {
@@ -79,7 +79,7 @@ func TestParallelUpload(t *testing.T) {
 func TestDamagedPartIsRefused(t *testing.T) {
 	m, dir, _, _ := setup(t)
 	b := data(2 * Part)
-	u, _ := m.Start("me", dir, "x", int64(len(b)), 0)
+	u, _ := m.Start("me", dir, "x", int64(len(b)), 0, false)
 	bad := bytes.Clone(part(b, 0))
 	bad[77] ^= 1
 	if err := u.Write(0, bytes.NewReader(bad), xxhash.Sum64(part(b, 0))); !errors.Is(err, ErrHash) {
@@ -104,13 +104,13 @@ func TestDamagedPartIsRefused(t *testing.T) {
 func TestConnectionDropAndResume(t *testing.T) {
 	m, dir, d, _ := setup(t)
 	b := data(3 * Part)
-	u, _ := m.Start("me", dir, "x", int64(len(b)), 5)
+	u, _ := m.Start("me", dir, "x", int64(len(b)), 5, false)
 	must(t, send(u, b, 0))
 	r := io.MultiReader(bytes.NewReader(part(b, 1)[:1000]), errReader{})
 	if err := u.Write(1, r, 0); err == nil {
 		t.Error("no error for a connection drop")
 	}
-	again, err := m.Start("me", dir, "x", int64(len(b)), 5)
+	again, err := m.Start("me", dir, "x", int64(len(b)), 5, false)
 	must(t, err)
 	if again.ID != u.ID || again.Have() != "100" {
 		t.Error("the upload did not continue:", again.Have())
@@ -134,7 +134,7 @@ func (errReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 func TestServerRestart(t *testing.T) {
 	m, dir, d, state := setup(t)
 	b := data(4 * Part)
-	u, _ := m.Start("me", dir, "x", int64(len(b)), 5)
+	u, _ := m.Start("me", dir, "x", int64(len(b)), 5, false)
 	for _, n := range []int{0, 1, 2} {
 		must(t, send(u, b, n))
 	}
@@ -150,7 +150,7 @@ func TestServerRestart(t *testing.T) {
 
 	m, err := New(m.st, state)
 	must(t, err)
-	v, err := m.Start("me", dir, "x", int64(len(b)), 5)
+	v, err := m.Start("me", dir, "x", int64(len(b)), 5, false)
 	must(t, err)
 	if v.ID != u.ID || v.Have() != "1010" {
 		t.Fatal("the state after the restart is wrong:", v.Have())
@@ -171,7 +171,7 @@ func TestNameConflict(t *testing.T) {
 	b := []byte("new")
 	to, err := Small(dir, "a.txt", 3, 0, bytes.NewReader(b), xxhash.Sum64(b))
 	must(t, err)
-	u, _ := m.Start("me", dir, "a.txt", 3, 0)
+	u, _ := m.Start("me", dir, "a.txt", 3, 0, false)
 	must(t, send(u, b, 0))
 	to2, err := m.Finish(u)
 	must(t, err)
@@ -190,13 +190,13 @@ func TestSmallAndEmpty(t *testing.T) {
 		if _, err := Small(dir, n, 0, 0, strings.NewReader(""), xxhash.Sum64(nil)); err == nil {
 			t.Errorf("the name %q was accepted", n)
 		}
-		if _, err := m.Start("me", dir, n, 1, 0); err == nil {
+		if _, err := m.Start("me", dir, n, 1, 0, false); err == nil {
 			t.Errorf("the name %q was accepted", n)
 		}
 	}
 	_, err := Small(dir, "empty", 0, 0, strings.NewReader(""), xxhash.Sum64(nil))
 	must(t, err)
-	u, err := m.Start("me", dir, "empty2", 0, 0)
+	u, err := m.Start("me", dir, "empty2", 0, 0, false)
 	must(t, err)
 	_, err = m.Finish(u)
 	must(t, err)
@@ -205,10 +205,10 @@ func TestSmallAndEmpty(t *testing.T) {
 
 func TestCancelAndExpire(t *testing.T) {
 	m, dir, d, state := setup(t)
-	u, _ := m.Start("me", dir, "x", Part, 0)
+	u, _ := m.Start("me", dir, "x", Part, 0, false)
 	m.Cancel(u)
 	clean(t, d, state, 0)
-	v, _ := m.Start("me", dir, "y", Part, 0)
+	v, _ := m.Start("me", dir, "y", Part, 0, false)
 	m.Expire()
 	if _, err := m.Get(v.ID, "me"); err != nil {
 		t.Error("a new upload was removed")
@@ -234,7 +234,7 @@ func TestLostAnswer(t *testing.T) {
 	if to.Rel != "s (2)" {
 		t.Error(to.Rel)
 	}
-	u, _ := m.Start("me", dir, "x", 3, 0)
+	u, _ := m.Start("me", dir, "x", 3, 0, false)
 	must(t, send(u, b, 0))
 	_, err = m.Finish(u)
 	must(t, err)
@@ -250,7 +250,7 @@ func TestLostAnswer(t *testing.T) {
 func TestSizeLimit(t *testing.T) {
 	m, l, d, state := setup(t)
 	for _, n := range []int64{maxSize + 1, 1 << 62, 1<<63 - 1} {
-		if _, err := m.Start("u", l, "a", n, 1); !errors.Is(err, ErrSpace) {
+		if _, err := m.Start("u", l, "a", n, 1, false); !errors.Is(err, ErrSpace) {
 			t.Error(n, err)
 		}
 	}

@@ -63,6 +63,7 @@ func New(ctx context.Context, cfg *Config, web fs.FS) (*Server, error) {
 	if s.th, err = thumb.New(filepath.Join(cfg.Data, "thumbs")); err != nil {
 		return nil, err
 	}
+	s.davClean()
 	s.static = static(web)
 	if cfg.Auth.Mode == "none" {
 		slog.Warn("the login is off: each person who can reach this server has full access to the folders")
@@ -202,7 +203,7 @@ var codes = []struct {
 }{
 	{store.ErrNotFound, 404, "not_found"}, {store.ErrReadOnly, 403, "read_only"}, {store.ErrBadPath, 400, "bad_path"},
 	{store.ErrExists, 409, "exists"}, {store.ErrNotFile, 400, "not_file"}, {store.ErrDevice, 409, "device"},
-	{upload.ErrHash, 422, "hash"}, {upload.ErrPart, 400, "part"}, {upload.ErrBusy, 409, "busy"}, {upload.ErrOpen, 409, "open"}, {upload.ErrSpace, 507, "space"},
+	{upload.ErrHash, 422, "hash"}, {upload.ErrPart, 400, "part"}, {upload.ErrBusy, 409, "busy"}, {upload.ErrOpen, 409, "open"}, {upload.ErrSpace, 507, "space"}, {upload.ErrMany, 429, "many"},
 	{syscall.ENOSPC, 507, "space"}, {syscall.EACCES, 403, "permission"}, {syscall.EPERM, 403, "permission"}, {syscall.ENOTDIR, 400, "bad_path"},
 	{auth.ErrLogin, 401, "bad_login"}, {auth.ErrSlow, 429, "slow"}, {auth.ErrName, 400, "name"}, {auth.ErrShort, 400, "short"}, {auth.ErrTaken, 409, "taken"},
 	{thumb.ErrKind, 415, "kind"}, {share.ErrLink, 404, "link"}, {errBody, 400, "body"},

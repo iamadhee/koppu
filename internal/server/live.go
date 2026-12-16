@@ -245,6 +245,7 @@ type sender struct {
 	target func(p string) (store.Loc, error) // the directory of an upload
 	check  func(dir string) (store.Loc, error)
 	path   func(store.Loc) string // the path that the sender knows
+	guest  bool
 }
 
 type sendHandler func(w http.ResponseWriter, r *http.Request, b sender) error
@@ -253,7 +254,7 @@ type sendHandler func(w http.ResponseWriter, r *http.Request, b sender) error
 func (s *Server) byUser(h sendHandler) handler {
 	return func(w http.ResponseWriter, r *http.Request, u *auth.User) error {
 		return h(w, r, sender{u.Name, func(p string) (store.Loc, error) { return s.target(u, p) },
-			func(p string) (store.Loc, error) { return s.loc(u, p, true) }, store.Loc.Virtual})
+			func(p string) (store.Loc, error) { return s.loc(u, p, true) }, store.Loc.Virtual, false})
 	}
 }
 
@@ -309,7 +310,10 @@ func (s *Server) uploadStart(w http.ResponseWriter, r *http.Request, b sender) e
 	if err != nil {
 		return err
 	}
-	up, err := s.up.Start(b.name, dir, q.Name, q.Size, q.Mtime)
+	if _, free := disk(dir.Path); b.guest && q.Size > 0 && uint64(q.Size) > free {
+		return upload.ErrSpace
+	}
+	up, err := s.up.Start(b.name, dir, q.Name, q.Size, q.Mtime, b.guest)
 	if err != nil {
 		return err
 	}

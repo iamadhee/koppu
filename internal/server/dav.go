@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -44,6 +45,9 @@ func (s *Server) dav(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "log in first", http.StatusUnauthorized)
 		return
 	}
+	if r.URL.Path == davRoot {
+		r.URL.Path += "/"
+	}
 	d := &davRequest{s: s, u: u, r: r, path: strings.TrimPrefix(r.URL.Path, davRoot)}
 	status := d.before()
 	if status != 0 {
@@ -61,6 +65,9 @@ func (s *Server) dav(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rc := http.NewResponseController(w)
+	if r.Method != "PUT" {
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	}
 	r.Body = davBody{patient{r.Body, rc}, d}
 	lib := webdav.Handler{Prefix: davRoot, FileSystem: d, LockSystem: s.locks}
 	lib.ServeHTTP(davWriter{w, d}, r)
@@ -87,6 +94,15 @@ func (d *davRequest) before() int {
 	case "PROPFIND":
 		if v := h.Get("Depth"); v != "0" && v != "1" { // The full tree can have a million files.
 			return http.StatusForbidden
+		}
+	case "LOCK", "UNLOCK":
+		// The library does not know who can change the files. A lock stops the other users.
+		if _, err := d.s.loc(d.u, d.path, true); err != nil {
+			return davStatus(http.StatusForbidden, err, true)
+		}
+		sec, err := strconv.Atoi(strings.TrimPrefix(h.Get("Timeout"), "Second-"))
+		if err != nil || sec < 0 || sec > 3600 { // A lock must end if the program goes away.
+			h.Set("Timeout", "Second-3600")
 		}
 	case "PUT":
 		if h.Get("Content-Range") != "" { // The library would replace the file with one part of it.
@@ -312,12 +328,39 @@ func (d *davRequest) create(name string) (webdav.File, error) {
 	if st, err := l.Root.Stat(l.Rel); err == nil && st.IsDir() {
 		return nil, d.failed(store.ErrNotFile)
 	}
-	tmp := l.Dir().Join(store.Private + "dav-" + rand.Text())
+	id := rand.Text()
+	tmp := l.Dir().Join(davTmp + id)
+	note := filepath.Join(d.s.cfg.Data, "dav", id)
+	if err := os.WriteFile(note, []byte(l.Dir().Virtual()), 0o600); err != nil {
+		return nil, d.failed(err)
+	}
 	f, err := tmp.Root.OpenFile(tmp.Rel, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o666)
 	if err != nil {
+		os.Remove(note)
 		return nil, d.failed(store.Clean(err))
 	}
-	return &davNew{davNode: davNode{d: d, at: l, name: name, f: f}, tmp: tmp}, nil
+	return &davNew{davNode: davNode{d: d, at: l, name: name, f: f}, tmp: tmp, note: note}, nil
+}
+
+const davTmp = store.Private + "dav-"
+
+// davClean removes the files that were not complete when the server stopped. For each
+// new file, a note in the data directory has its place.
+func (s *Server) davClean() {
+	dir := filepath.Join(s.cfg.Data, "dav")
+	os.MkdirAll(dir, 0o700)
+	list, _ := os.ReadDir(dir)
+	for _, e := range list {
+		note := filepath.Join(dir, e.Name())
+		b, err := os.ReadFile(note)
+		if err != nil {
+			continue
+		}
+		if l, err := s.st.Resolve(string(b)); err == nil && l.Write {
+			l.Root.Remove(l.Join(davTmp + e.Name()).Rel)
+		}
+		os.Remove(note)
+	}
 }
 
 // davInfo has the ETag and the type, so the library does not open each file.
@@ -487,7 +530,8 @@ func (n *davNode) Patch(ps []webdav.Proppatch) ([]webdav.Propstat, error) {
 // only if it is complete.
 type davNew struct {
 	davNode
-	tmp store.Loc
+	tmp  store.Loc
+	note string
 }
 
 func (n *davNew) Write(p []byte) (int, error) {
@@ -529,6 +573,7 @@ func (n *davNew) Stat() (fs.FileInfo, error) {
 }
 
 func (n *davNew) Close() error {
+	defer os.Remove(n.note)
 	err := n.d.bad
 	if err == nil {
 		err = n.f.Sync()
