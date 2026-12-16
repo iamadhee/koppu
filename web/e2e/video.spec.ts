@@ -152,6 +152,14 @@ test('after the film, the next film starts', async ({ page, wide }) => {
   await expect(page.locator('.view')).toHaveCount(0);
 });
 
+test('a browser that waits without an end gets a different way', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'The test cannot stop the film requests of WebKit.');
+  await page.route('**/raw/**', () => {}); // The file never arrives.
+  await page.goto(url('Delta.webm'));
+  await expect.poll(() => page.evaluate(() => document.querySelector('video')?.currentSrc ?? ''), { timeout: 20_000 }).toMatch(/^blob:|video\/list/);
+  await expect.poll(() => page.evaluate(() => document.querySelector('video')!.readyState), { timeout: 15_000 }).toBeGreaterThan(2);
+});
+
 test('a problem shows what to do', async ({ page }) => {
   let busy = true;
   await page.route('**/api/video?*', async (r) => { const a = await r.fetch(); const j = await a.json(); await r.fulfill({ json: { ...j, format: 'other' } }); }); // Do not use the file directly.
