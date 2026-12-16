@@ -31,7 +31,7 @@ Koppu never changes your files. For each film, it uses the first way that works 
 
 1. The browser plays the file directly.
 2. The server puts the film in a container that the browser knows, for example for an MKV file. The picture keeps its quality, and the server has almost no work.
-3. The server converts the picture to H.264 while you watch. This needs a fast processor. You can also select a smaller picture for a slow connection.
+3. The server converts the picture to H.264 while you watch. This needs a fast processor, and 1 GB of memory for a 4K film. You can also select a smaller picture for a slow connection.
 
 | | |
 |---|---|

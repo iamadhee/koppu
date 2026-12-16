@@ -29,14 +29,15 @@ Measured with version 0.2 and one film: 4K, HEVC 10 bit, 2 h 38 min, 7.6 GB, MKV
 |---|---|---|
 | The browser plays the file (Chrome) | 0.8 s | 0.8 to 1.2 s |
 | New container, the same picture (Chrome) | 0.9 s | 1.5 to 1.8 s |
-| Conversion to 1080p (Firefox) | 3.1 s | 3.2 to 3.8 s |
+| Conversion to 1080p (Firefox) | 2.2 s | 2.4 to 3.5 s |
 
 | Work of the server | Time |
 |---|---|
 | Read the tracks of the film | 0.1 s |
 | Make one preview picture | 0.2 to 0.3 s |
 | Read all 8 subtitle tracks, one time for each film | 9 s |
-| Convert 1 minute to 1080p, without a graphics card | 17 s |
+| Convert 1 minute to 1080p, without a graphics card | 19 s |
+| Memory for one conversion of this 4K film | 0.9 GB |
 
 A film with 90 Mbit/s plays too. The player then keeps less of the film in memory.
 
