@@ -12,6 +12,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -377,6 +378,9 @@ func (s *stream) start(f *os.File, n int) error {
 		s.work(-1)
 		return err
 	}
+	if s.opt.Height > 0 && s.m.alive.Add(1) > int32(s.m.jobs+1) {
+		s.m.makeRoom()
+	}
 	unix.Setpriority(unix.PRIO_PROCESS, c.Process.Pid, 10) // The answers of the server are more important.
 	r := &run{from: n, at: n, first: -1, stop: stop, end: make(chan struct{})}
 	s.run = r
@@ -384,6 +388,7 @@ func (s *stream) start(f *os.File, n int) error {
 		defer close(r.end)
 		defer stop()
 		err := s.read(ctx, r, out)
+		failed := err != nil && ctx.Err() == nil && !errors.Is(err, errRest)
 		if err != nil {
 			stop()
 		}
@@ -391,7 +396,11 @@ func (s *stream) start(f *os.File, n int) error {
 			err = e
 		}
 		s.work(-1)
-		if err != nil && ctx.Err() == nil {
+		if s.opt.Height > 0 {
+			s.m.alive.Add(-1)
+		}
+		ended := ctx.Err() != nil && !failed // The server does not need this process now.
+		if err != nil && !ended {
 			slog.Warn("ffmpeg could not play a video", "error", err, "ffmpeg", strings.TrimSpace(log.String()))
 		}
 		if err != nil && !errors.Is(err, context.Canceled) {
@@ -399,10 +408,33 @@ func (s *stream) start(f *os.File, n int) error {
 		}
 		s.mu.Lock()
 		r.over, r.err = true, err
+		if ended && s.run == r {
+			s.run = nil // The next request starts a new process at its part.
+		}
 		s.changed()
 		s.mu.Unlock()
 	}()
 	return nil
+}
+
+// errRest ends a conversion that waits too long for its player.
+var errRest = errors.New("the player does not need more of the film now")
+
+// makeRoom ends the conversion that waits for the longest time. A conversion of a 4K film
+// needs 1 GB of memory, also while it waits. Its player has film for some time, and then
+// a new process starts.
+func (m *Maker) makeRoom() {
+	var old *run
+	var since time.Time
+	m.resting.Range(func(k, v any) bool {
+		if t := v.(time.Time); old == nil || t.Before(since) {
+			old, since = k.(*run), t
+		}
+		return true
+	})
+	if old != nil {
+		old.stop()
+	}
 }
 
 // work counts the processes that change a picture now. A process that waits for its
@@ -435,6 +467,8 @@ func (s *stream) args(n int) []string {
 	i, o, at := s.info, s.opt, s.starts[n]
 	sec := func(t float64) string { return strconv.FormatFloat(t, 'f', 6, 64) }
 	var a []string
+	// More threads need much more memory and save almost no time.
+	threads := strconv.Itoa(min(6, runtime.NumCPU()))
 	early, shift := 0.0, -i.start
 	if i.Format == "other" {
 		early = 10 // These files have no list of key frames, so a jump is not exact.
@@ -444,7 +478,7 @@ func (s *stream) args(n int) []string {
 		// part n, and thus the sound has no gap where two processes meet.
 		a = input("-noaccurate_seek", "-ss", sec(max(0, at-0.01-early)), "-copyts")
 	} else {
-		a = input("-ss", sec(max(0, at-early)), "-copyts")
+		a = input("-threads", threads, "-ss", sec(max(0, at-early)), "-copyts")
 		if early > 0 {
 			a = append(a, "-ss", sec(at+i.start)) // This also makes "at" the new zero.
 			shift = at
@@ -463,7 +497,7 @@ func (s *stream) args(n int) []string {
 		} else if o.Height <= 720 {
 			rate = "3M"
 		}
-		a = append(a, "-vf", s.filter(), "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-maxrate", rate, "-bufsize", rate, "-profile:v", "high",
+		a = append(a, "-vf", s.filter(), "-c:v", "libx264", "-threads", threads, "-preset", "veryfast", "-crf", "22", "-maxrate", rate, "-bufsize", rate, "-profile:v", "high",
 			"-sc_threshold", "0", "-g", "1000", "-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%g)", convertPart))
 	}
 	if o.Audio >= 0 {
@@ -656,7 +690,9 @@ func (s *stream) finish(r *run, f *os.File, n int) error {
 // next waits until the player comes near part n, and then opens the file for it.
 func (s *stream) next(ctx context.Context, r *run, n int) (*os.File, error) {
 	paused := false
+	var rest <-chan time.Time
 	defer func() {
+		s.m.resting.Delete(r)
 		if paused {
 			s.pause(1) // The process ends now, and then its place becomes free.
 		}
@@ -690,10 +726,16 @@ func (s *stream) next(ctx context.Context, r *run, n int) (*os.File, error) {
 		if !paused {
 			paused = true
 			s.pause(-1)
+			if s.opt.Height > 0 {
+				s.m.resting.Store(r, time.Now())
+				rest = time.After(s.m.rest)
+			}
 		}
 		select {
 		case <-c:
 		case <-wait:
+		case <-rest:
+			return nil, errRest
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}

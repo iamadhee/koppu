@@ -653,3 +653,38 @@ func TestLateFilm(t *testing.T) {
 		t.Errorf("wrong subtitles: %s", b)
 	}
 }
+
+// A conversion needs much memory, so it must not stay for a player that does not continue.
+func TestRest(t *testing.T) {
+	m, f, o := tool(t), film(t, "a.mkv"), Options{Audio: 1, Height: 144}
+	m.jobs = 1
+	alive := func(want int32) {
+		t.Helper()
+		for k := 0; m.alive.Load() > want; k++ {
+			if time.Sleep(10 * time.Millisecond); k > 500 {
+				t.Fatalf("%d conversions stay", m.alive.Load())
+			}
+		}
+	}
+	for k := range 5 {
+		if err := get(m, f, fmt.Sprint(k), o, 0, 10*time.Second); err != nil {
+			t.Fatal(err)
+		}
+		alive(2)
+	}
+	m.drop(func(*stream) bool { return true })
+	alive(0)
+	m.rest = 200 * time.Millisecond
+	count := counted(t, m)
+	for n := range 29 { // The player continues slowly, and gets each part.
+		if err := get(m, f, "slow", o, n, 10*time.Second); err != nil {
+			t.Fatalf("part %d: %v", n, err)
+		}
+		if n == 0 || n == 8 {
+			alive(0)
+		}
+	}
+	if c := count(); c < 2 || c > 4 {
+		t.Errorf("%d starts", c)
+	}
+}

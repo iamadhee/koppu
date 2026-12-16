@@ -84,6 +84,9 @@ type Maker struct {
 	scans   chan struct{}
 	jobs    int // the limit for conversions at the same time
 	active  atomic.Int32
+	alive   atomic.Int32 // all conversions, also the ones that wait for their player
+	resting sync.Map     // *run → the time since it waits
+	rest    time.Duration
 }
 
 // fact is what the server knows about one file.
@@ -108,7 +111,7 @@ func New(dir string, convert bool) (*Maker, error) {
 		return nil, err
 	}
 	m := &Maker{dir: dir, convert: convert, known: map[string]*fact{}, streams: map[string]*stream{}, work: map[string]*call{},
-		frames: make(chan struct{}, 2), reads: make(chan struct{}, 2), scans: make(chan struct{}, 2), probes: make(chan struct{}, 4), jobs: max(1, min(4, runtime.NumCPU()/4))}
+		frames: make(chan struct{}, 2), reads: make(chan struct{}, 2), scans: make(chan struct{}, 2), probes: make(chan struct{}, 4), jobs: max(1, min(4, runtime.NumCPU()/4)), rest: 20 * time.Second}
 	m.ffmpeg, _ = exec.LookPath("ffmpeg")
 	m.ffprobe, _ = exec.LookPath("ffprobe")
 	if m.Ready() {

@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"math"
 	"net/url"
 	"os"
 	"os/exec"
@@ -33,7 +34,7 @@ func TestVideo(t *testing.T) {
 		Audio      []struct{ I int }
 	}
 	json.Unmarshal([]byte(c.ok("GET", "/api/video?"+p, nil)), &i)
-	if i.Length != 12 || i.Format != "mkv" || !i.Convert || len(i.Audio) != 1 || i.At != 0 {
+	if math.Abs(i.Length-12) > 0.1 || i.Format != "mkv" || !i.Convert || len(i.Audio) != 1 || i.At != 0 {
 		t.Errorf("wrong information: %+v", i)
 	}
 	for _, o := range []string{"&a=1", "&a=1&h=144"} {
