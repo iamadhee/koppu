@@ -391,7 +391,7 @@ func TestDavLockNeedsWriteAccess(t *testing.T) {
 func TestDavAddressWithoutSlash(t *testing.T) {
 	e := start(t, nil)
 	e.owner()
-	if _, b, _ := e.dav("me", "long password").with("PROPFIND", "/dav", nil, "Depth", "1"); !strings.Contains(b, "<D:href>/dav/Files/</D:href>") {
+	if _, b, _ := e.dav("me", "long password").with("PROPFIND", "/dav", nil, "Depth", "1"); !strings.Contains(b, "<D:href>/dav/Files/</D:href>") || strings.Contains(b, "Jan 0001") {
 		t.Error("the list is empty", b)
 	}
 }

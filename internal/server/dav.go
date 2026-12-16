@@ -275,7 +275,7 @@ func (d *davRequest) Stat(_ context.Context, name string) (fs.FileInfo, error) {
 		return i, nil
 	}
 	if name == "" || name == "/" {
-		return davInfo{name: "/", dir: true}, nil
+		return davInfo{name: "/", mod: davStart, dir: true}, nil
 	}
 	l, err := d.s.loc(d.u, name, false)
 	if err != nil {
@@ -341,6 +341,9 @@ func (d *davRequest) create(name string) (webdav.File, error) {
 	}
 	return &davNew{davNode: davNode{d: d, at: l, name: name, f: f}, tmp: tmp, note: note}, nil
 }
+
+// davStart is the time of the top folder, which is not on the disk.
+var davStart = time.Now()
 
 const davTmp = store.Private + "dav-"
 
