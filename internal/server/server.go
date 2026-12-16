@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -21,6 +22,7 @@ import (
 	"github.com/iamadhee/koppu/internal/store"
 	"github.com/iamadhee/koppu/internal/thumb"
 	"github.com/iamadhee/koppu/internal/upload"
+	"github.com/iamadhee/koppu/internal/video"
 	"golang.org/x/net/webdav"
 )
 
@@ -30,6 +32,8 @@ type Server struct {
 	ix     *index.Index
 	up     *upload.Manager
 	th     *thumb.Maker
+	vid    *video.Maker
+	places *video.Places
 	db     *auth.DB
 	links  *share.DB
 	locks  webdav.LockSystem
@@ -63,6 +67,12 @@ func New(ctx context.Context, cfg *Config, web fs.FS) (*Server, error) {
 	if s.th, err = thumb.New(filepath.Join(cfg.Data, "thumbs")); err != nil {
 		return nil, err
 	}
+	if s.vid, err = video.New(filepath.Join(cfg.Data, "video"), cfg.Convert); err != nil {
+		return nil, err
+	}
+	if s.places, err = video.OpenPlaces(filepath.Join(cfg.Data, "places.json")); err != nil {
+		return nil, err
+	}
 	s.davClean()
 	s.static = static(web)
 	if cfg.Auth.Mode == "none" {
@@ -73,8 +83,12 @@ func New(ctx context.Context, cfg *Config, web fs.FS) (*Server, error) {
 	}
 	go s.ix.Run(ctx, func(l store.Loc) { s.hub.dir(l) })
 	go s.daily()
+	go s.vid.Run(ctx)
 	return s, nil
 }
+
+// Close saves the last changes before the program ends.
+func (s *Server) Close() { s.places.Save() }
 
 func (s *Server) daily() {
 	for {
@@ -82,6 +96,7 @@ func (s *Server) daily() {
 		s.up.Expire()
 		s.links.Clean()
 		s.th.Clean(90 * 24 * time.Hour)
+		s.vid.Clean(90 * 24 * time.Hour)
 		select {
 		case <-s.ctx.Done():
 			s.up.Close()
@@ -124,6 +139,14 @@ func (s *Server) Handler() http.Handler {
 	user("POST /api/uploads/{id}", s.byUser(s.uploadFinish))
 	user("DELETE /api/uploads/{id}", s.byUser(s.uploadCancel))
 	user("GET /api/events", s.events)
+	user("POST /api/video/place", s.videoPlace)
+	for p, h := range map[string]viewHandler{"GET %s/video": s.videoInfo, "GET %s/video/list": s.videoList, "GET %s/video/part": s.videoPart,
+		"POST %s/video/stop": s.videoStop, "GET %s/video/subs": s.videoSubs, "GET %s/video/frame": s.videoFrame} {
+		user(fmt.Sprintf(p, "/api"), s.byWatcher(h))
+		if s.cfg.ShareLinks {
+			m.Handle(fmt.Sprintf(p, "/api/s/{link}"), s.visit(s.byGuest(h), true))
+		}
+	}
 	if s.cfg.ShareLinks {
 		user("GET /api/links", s.linkList)
 		user("POST /api/links", s.linkMake)
@@ -206,7 +229,8 @@ var codes = []struct {
 	{upload.ErrHash, 422, "hash"}, {upload.ErrPart, 400, "part"}, {upload.ErrBusy, 409, "busy"}, {upload.ErrOpen, 409, "open"}, {upload.ErrSpace, 507, "space"}, {upload.ErrMany, 429, "many"},
 	{syscall.ENOSPC, 507, "space"}, {syscall.EACCES, 403, "permission"}, {syscall.EPERM, 403, "permission"}, {syscall.ENOTDIR, 400, "bad_path"},
 	{auth.ErrLogin, 401, "bad_login"}, {auth.ErrSlow, 429, "slow"}, {auth.ErrName, 400, "name"}, {auth.ErrShort, 400, "short"}, {auth.ErrTaken, 409, "taken"},
-	{thumb.ErrKind, 415, "kind"}, {share.ErrLink, 404, "link"}, {errBody, 400, "body"},
+	{thumb.ErrKind, 415, "kind"}, {share.ErrLink, 404, "link"},
+	{video.ErrKind, 415, "kind"}, {video.ErrTool, 501, "tool"}, {video.ErrOff, 403, "off"}, {video.ErrBusy, 503, "busy"}, {video.ErrPart, 404, "part"}, {errBody, 400, "body"},
 }
 
 // bodyTime is the limit to receive the body of a small request.
@@ -298,7 +322,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, u *auth.User) error 
 	out := map[string]any{"mode": s.cfg.Auth.Mode, "setup": s.setup != "" && s.db.Empty()}
 	if u != nil {
 		out["user"], out["owner"], out["trashDays"], out["videoThumbs"] = u.Name, u.Owner, s.cfg.TrashDays, s.th.Video()
-		out["links"], out["webdav"] = s.cfg.ShareLinks, s.cfg.WebDAV
+		out["links"], out["webdav"], out["video"] = s.cfg.ShareLinks, s.cfg.WebDAV, s.vid.Ready()
 		fl := []folderInfo{}
 		for _, f := range s.st.Folders {
 			if u.CanRead(f.Name) {

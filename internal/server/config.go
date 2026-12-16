@@ -19,9 +19,11 @@ type Config struct {
 	Folders   []FolderConfig `yaml:"folders"`
 	TrashDays int            `yaml:"trash_days"`
 	// The owner can turn off these two ways to the files.
-	ShareLinks bool       `yaml:"share_links"`
-	WebDAV     bool       `yaml:"webdav"`
-	Auth       AuthConfig `yaml:"auth"`
+	ShareLinks bool `yaml:"share_links"`
+	WebDAV     bool `yaml:"webdav"`
+	// Convert lets the server change the picture of a video that the browser cannot play.
+	Convert bool       `yaml:"convert_video"`
+	Auth    AuthConfig `yaml:"auth"`
 }
 
 type FolderConfig struct {
@@ -46,7 +48,7 @@ type ProxyConfig struct {
 
 // LoadConfig reads the file if it exists, then the environment, and checks the result.
 func LoadConfig(file string) (*Config, error) {
-	c := &Config{Listen: ":8080", Data: "./data", TrashDays: 30, ShareLinks: true, WebDAV: true, Auth: AuthConfig{Mode: "password"}}
+	c := &Config{Listen: ":8080", Data: "./data", TrashDays: 30, ShareLinks: true, WebDAV: true, Convert: true, Auth: AuthConfig{Mode: "password"}}
 	if file != "" {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -61,7 +63,7 @@ func LoadConfig(file string) (*Config, error) {
 			*p = v
 		}
 	}
-	for k, p := range map[string]*bool{"KOPPU_SHARE_LINKS": &c.ShareLinks, "KOPPU_WEBDAV": &c.WebDAV} {
+	for k, p := range map[string]*bool{"KOPPU_SHARE_LINKS": &c.ShareLinks, "KOPPU_WEBDAV": &c.WebDAV, "KOPPU_CONVERT_VIDEO": &c.Convert} {
 		switch v := os.Getenv(k); v {
 		case "":
 		case "on", "off":

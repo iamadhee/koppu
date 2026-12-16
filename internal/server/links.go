@@ -96,11 +96,12 @@ func (s *Server) linkStop(w http.ResponseWriter, r *http.Request, u *auth.User) 
 	return nil
 }
 
-// moved lets the links of an item follow it.
+// moved lets the links of an item, and the places in its films, follow it.
 func (s *Server) moved(from, to store.Loc) {
 	if err := s.links.Moved(from.Virtual(), to.Virtual()); err != nil {
 		slog.Error("cannot save the share links", "error", err)
 	}
+	s.places.Moved(from.Virtual(), to.Virtual())
 }
 
 // shared finds the item of a link. The link works only while the user who made it
@@ -217,7 +218,7 @@ func (s *Server) visit(h visitHandler, need bool) http.Handler {
 func (s *Server) visitMe(w http.ResponseWriter, r *http.Request, v *visitor) error {
 	out := map[string]any{"mode": "link"}
 	if knows(r, v.Link) { // The name of the item is also behind the password.
-		out["user"], out["videoThumbs"], out["folders"] = "visitor", s.th.Video(), []folderInfo{}
+		out["user"], out["videoThumbs"], out["video"], out["folders"] = "visitor", s.th.Video(), s.vid.Ready(), []folderInfo{}
 		out["link"] = map[string]any{"name": v.at.Base(), "dir": v.Dir, "access": v.Access, "ends": v.Ends}
 	}
 	reply(w, 200, out)

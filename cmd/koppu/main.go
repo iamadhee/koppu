@@ -106,6 +106,7 @@ func serve(cfg *server.Config) error {
 	if err != nil {
 		return err
 	}
+	defer s.Close()
 	h := &http.Server{Addr: cfg.Listen, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	l, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
