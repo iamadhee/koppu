@@ -37,7 +37,6 @@ release: web
 	rm bin/release/koppu
 	cd bin/release && (sha256sum *.tar.gz 2>/dev/null || shasum -a 256 *.tar.gz) > checksums.txt
 
-# Publish the website in site/ to Cloudflare Pages (koppu.adheeban.com), from the last commit.
+# Publish the website in site/ to Cloudflare (koppu.adheeban.com). wrangler.jsonc has the settings.
 site:
-	rm -rf bin/site && mkdir -p bin/site && git archive HEAD site | tar -x -C bin/site
-	npx wrangler pages deploy bin/site/site --project-name koppu --branch main
+	npx wrangler deploy

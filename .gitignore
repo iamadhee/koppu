@@ -9,3 +9,5 @@ web/dist/*
 /tmp/
 design/photos/
 site/.taste-skill/
+
+.wrangler/
