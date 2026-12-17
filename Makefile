@@ -37,6 +37,9 @@ release: web
 	rm bin/release/koppu
 	cd bin/release && (sha256sum *.tar.gz 2>/dev/null || shasum -a 256 *.tar.gz) > checksums.txt
 
-# Publish the website in site/ to Cloudflare (koppu.adheeban.com). wrangler.jsonc has the settings.
+# Publish the website in site/ to the Cloudflare Pages project koppu (koppu.adheeban.com).
+# The copy in .wrangler/site leaves out the files of the design checker.
 site:
-	npx wrangler deploy
+	rm -rf .wrangler/site
+	rsync -a --exclude .taste-skill site/ .wrangler/site/
+	npx wrangler pages deploy .wrangler/site --project-name koppu --branch main
