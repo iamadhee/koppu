@@ -1,6 +1,6 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: build web test e2e lint licenses release site
+.PHONY: build web test e2e lint licenses release
 
 build: web
 	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o bin/koppu ./cmd/koppu
@@ -36,10 +36,3 @@ release: web
 	done
 	rm bin/release/koppu
 	cd bin/release && (sha256sum *.tar.gz 2>/dev/null || shasum -a 256 *.tar.gz) > checksums.txt
-
-# Publish the website in site/ to the Cloudflare Pages project koppu (koppu.adheeban.com).
-# The copy in .wrangler/site leaves out the files of the design checker.
-site:
-	rm -rf .wrangler/site
-	rsync -a --exclude .taste-skill site/ .wrangler/site/
-	npx wrangler pages deploy .wrangler/site --project-name koppu --branch main
