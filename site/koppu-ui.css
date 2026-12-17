@@ -167,3 +167,46 @@
   .kp-player__line { margin-right: 200px; }
   .ui-code__pre { font-size: 11px; }
 }
+
+/* #speed: one chart tile (white on the ground, as the hub tiles): a column for each app, its value on top */
+.kp-bench { display: flex; flex-direction: column; background: #fff; color: var(--p-ink); border-radius: 18px; padding: 28px 32px 28px; box-shadow: 0 0 0 1px rgb(23 51 43 / .1), 0 10px 24px -14px rgb(16 50 38 / .45); }
+.kp-bench__title { font: 600 19px/1.25 var(--font-text); }
+.kp-bench__hint { margin-top: 2px; font-size: 14px; color: var(--p-muted); }
+.kp-bench__rows { flex: 1; min-height: 150px; list-style: none; padding: 0; margin-top: 24px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; }
+.kp-bench__rows li { display: flex; flex-direction: column; gap: 8px; min-height: 0; text-align: center; }
+.kp-bench__rows li > b { order: 1; font: 500 14px/1.2 var(--font-mono); }
+.kp-bench__bar { order: 2; flex: 1; min-height: 40px; display: flex; align-items: flex-end; border-radius: 10px; background: rgb(23 51 43 / .05); }
+.kp-bench__bar i { width: 100%; height: max(6px, calc(var(--v) * 100%)); border-radius: 10px; background: rgb(23 51 43 / .30); }
+.kp-bench__rows li > span:first-child { order: 3; min-height: 2.5em; font-size: 13px; line-height: 1.25; }
+.kp-bench__rows .is-koppu { font-weight: 600; }
+.kp-bench__rows .is-koppu .kp-bench__bar i { background: var(--p-accent); }
+/* a tablet: the three tiles stack, each a row with its title left of its columns */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .kp-bench { flex-direction: row; gap: 24px; padding: 22px 24px; }
+  .kp-bench__head { flex: none; width: 190px; }
+  .kp-bench__rows { margin-top: 0; min-height: 0; }
+}
+/* 1024 to 1279: a tile is too narrow for four columns, so each app is a bar, its name and value above it */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .kp-bench { padding: 24px; }
+  .kp-bench__rows { grid-auto-flow: row; grid-auto-columns: auto; align-content: center; gap: 14px; min-height: 0; }
+  .kp-bench__rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; text-align: left; }
+  .kp-bench__rows li > span:first-child { grid-row: 1; grid-column: 1; min-height: 0; }
+  .kp-bench__rows li > b { grid-row: 1; grid-column: 2; }
+  .kp-bench__bar { grid-row: 2; grid-column: 1 / -1; display: block; height: 10px; min-height: 0; border-radius: 99px; }
+  .kp-bench__bar i { display: block; height: 100%; width: max(6px, calc(var(--v) * 100%)); border-radius: inherit; }
+}
+@media (max-width: 639px) { .kp-bench { padding: 22px 20px; } .kp-bench__rows { gap: 8px; } .kp-bench__rows li > span:first-child { font-size: 12px; } }
+
+/* #why-fast: the path of a request, browser to disk, on a line */
+.kp-path { position: relative; display: grid; gap: 40px; width: min(100%, 420px); }
+.kp-path::before { content: ""; position: absolute; left: 50%; top: 24px; bottom: 24px; width: 2px; transform: translateX(-1px); background: color-mix(in srgb, var(--p-accent) 50%, transparent); }
+.kp-path__tile { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px 14px; align-items: center; padding: 18px 20px; border-radius: 18px; background: #fff; color: var(--p-ink);
+  box-shadow: 0 0 0 1px rgb(23 51 43 / .1), 0 10px 24px -14px rgb(16 50 38 / .45); }
+.kp-path__tile > svg { width: 28px; height: 28px; fill: none; stroke: var(--p-accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.kp-path__tile > img { width: 28px; height: 28px; }
+.kp-path__tile b { font: 600 17px/1.2 var(--font-text); }
+.kp-path__chips { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; }
+.kp-path__chips span { font: 500 12.5px/1 var(--font-mono); padding: 7px 10px; border-radius: 99px; color: var(--p-accent); background: color-mix(in srgb, var(--p-accent) 10%, #fff); }
+.kp-path__tile--core { background: var(--p-ink); color: #fff; }
+.kp-path__tile--core .kp-path__chips span { color: #fff; background: rgb(255 255 255 / .14); }

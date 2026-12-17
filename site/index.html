@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Koppu: a file browser for your own server</title>
-<meta name="description" content="Open photos, films and documents from your home server in any browser, on a phone or a desktop. Free, open source, about 10 MB of memory.">
+<title>Koppu: a fast file browser for your own server</title>
+<meta name="description" content="A fast file browser for your home server. It lists 10,000 files in 20 ms and uses about 10 MB of memory. Photos, films and documents in any browser. Free and open source.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Koppu: a file browser for your own server">
-<meta property="og:description" content="Photos, films and documents from your home server, in any browser. Free and open source.">
+<meta property="og:title" content="Koppu: a fast file browser for your own server">
+<meta property="og:description" content="It lists 10,000 files in 20 ms and uses about 10 MB of memory. Photos, films and documents from your home server, in any browser.">
 <meta property="og:url" content="https://koppu.adheeban.com/">
 <meta property="og:site_name" content="Koppu">
 <meta property="og:locale" content="en_US">
@@ -15,12 +15,12 @@
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Koppu, a file browser for your own server, beside the Koppu window with a list of films">
+<meta property="og:image:alt" content="Koppu, a fast file browser for your own server, beside the Koppu window with a list of films">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Koppu: a file browser for your own server">
-<meta name="twitter:description" content="Photos, films and documents from your home server, in any browser. Free and open source.">
+<meta name="twitter:title" content="Koppu: a fast file browser for your own server">
+<meta name="twitter:description" content="It lists 10,000 files in 20 ms and uses about 10 MB of memory. Photos, films and documents from your home server, in any browser.">
 <meta name="twitter:image" content="https://koppu.adheeban.com/share.jpg">
-<meta name="twitter:image:alt" content="Koppu, a file browser for your own server, beside the Koppu window with a list of films">
+<meta name="twitter:image:alt" content="Koppu, a fast file browser for your own server, beside the Koppu window with a list of films">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#e6eee8">
 <link rel="canonical" href="https://koppu.adheeban.com/">
@@ -74,9 +74,12 @@
   .facts li { padding-top: var(--s-3); border-top: 1px solid var(--line); }
   .mo-lt__type { max-width: 16ch; }
   .statement__line { max-width: 40ch; margin-top: var(--s-7); font-size: var(--t-lead); line-height: 1.5; }
-  .faq__shot { width: 200px; height: auto; border-radius: 22px; margin-top: var(--s-6); box-shadow: 0 0 0 1px rgb(23 51 43 / .12), 0 24px 50px -28px rgb(16 50 38 / .5); }
+  .faq__shot { width: 250px; height: auto; border-radius: 22px; margin-top: var(--s-6); box-shadow: 0 0 0 1px rgb(23 51 43 / .12), 0 24px 50px -28px rgb(16 50 38 / .5); }
   @media (max-width: 1023px) { .faq-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-6); align-content: start; } .faq-head > :not(.faq__shot) { grid-column: 1; } .faq__shot { grid-column: 2; grid-row: 1 / span 3; width: 96px; margin-top: 0; border-radius: 14px; } }
   .statement__line span[lang="ta"] { font-family: "AnekTa", var(--font-text); }
+  /* #speed: the measured results as bar charts, three tiles of one height */
+  .bench { margin-top: var(--s-7); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-5); }
+  @media (max-width: 1023px) { .bench { grid-template-columns: minmax(0, 1fr); gap: var(--s-4); } }
 </style>
 </head>
 <body>
@@ -108,6 +111,7 @@
           </div>
         </div>
       </div>
+      <div class="nav__item"><a class="nav__link" href="#speed">Speed</a></div>
       <div class="nav__item"><a class="nav__link" href="#films">Films</a></div>
       <div class="nav__item"><a class="nav__link" href="#install">Setup</a></div>
       <div class="nav__item"><a class="nav__link" href="#questions">Questions</a></div>
@@ -126,8 +130,8 @@
   <section class="hero hero--collage" data-enter aria-labelledby="hero-h">
     <div class="wrap"><div class="hero-text grid hero__grid">
       <div class="hero__text span-5">
-        <h1 id="hero-h">A file browser for your own server</h1>
-        <p class="hero__lead">Koppu opens your photos, films and documents in any browser, on a phone or a desktop. It is one program, and it uses about 10&nbsp;MB of memory.</p>
+        <h1 id="hero-h">A fast file browser for your own server</h1>
+        <p class="hero__lead">Koppu lists a folder of 10,000 files in 20&nbsp;ms. In the same test, two other file browsers needed 97 and 123&nbsp;ms. Koppu is one program, and it uses about 10&nbsp;MB of memory.</p>
         <div class="btn-row"><a class="btn btn--primary" href="#install">Get Koppu<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="https://github.com/iamadhee/koppu">See the source code</a></div>
         <p class="hero__proof">Free and open source under AGPL-3.0. Version 0.2.1 is a preview.</p>
       </div>
@@ -172,8 +176,7 @@
       <div class="grid grid--top">
         <h2 class="span-5" id="browse-h">Your files and photos in one window</h2>
         <div class="span-6 start-7 stack-4">
-          <p>Select a folder at the left and a photo opens beside the list. Koppu lists a folder of 10,000 files in 20&nbsp;ms.</p>
-          <p><a class="link" href="https://github.com/iamadhee/koppu/blob/main/docs/performance.md">See the measurements</a></p>
+          <p>Select a folder at the left and a photo opens beside the list. The small picture shows at once, and the original replaces it when it arrives.</p>
         </div>
       </div>
       <div class="ui app fill kp" role="img" aria-label="Koppu: the Photos folder as a list, two photos selected, and one photo open at full size">
@@ -200,6 +203,79 @@
             <div class="kp-view__bar"><span class="kp-view__name"><b>Tea hills.jpg</b><small>3 of 12</small></span><span class="kp-view__tools"><svg viewBox="0 0 24 24"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 21h16"/></svg><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
             <img class="kp-view__img" width="960" height="468" src="assets/img/photo-915-960.jpg" srcset="assets/img/photo-915-960.jpg 960w, assets/img/photo-915.jpg 1280w" sizes="(max-width: 1023px) 100vw, 760px" alt="" loading="lazy" data-source="library-057" data-subject="landscape">
             <div class="kp-view__info"><span>4032 × 1966</span><span>4.2 MB</span><span>Today, 07:12</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-surface" id="speed" style="--hm: 2" aria-labelledby="speed-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <h2 class="span-5" id="speed-h">Koppu against other file browsers</h2>
+        <div class="span-6 start-7 stack-4">
+          <p>One computer ran four file browsers, with the same files and the same commands. Each app had its default settings and no login. The test used Koppu 0.1, FileBrowser Quantum 2.1.0, nextExplorer 4.0.1 and Cloudreve 4.20.0.</p>
+          <p><a class="link" href="https://github.com/iamadhee/koppu/blob/main/docs/performance.md">See the method and all results</a></p>
+        </div>
+      </div>
+      <div class="bench fill" role="img" aria-label="Bar charts. List a folder of 10,000 files, less time is better: Koppu 20 ms, nextExplorer 97 ms, FileBrowser Quantum 123 ms. Memory after the tests, less memory is better: Koppu 10 MB, FileBrowser Quantum 70 MB, Cloudreve, idle 134 MB, nextExplorer 217 MB. Download a large file, more speed is better: Koppu 7.4 GB/s, FileBrowser Quantum 3.8 GB/s.">
+          <div class="ui kp kp-bench">
+            <div class="kp-bench__head">
+              <p class="kp-bench__title">List a folder of 10,000 files</p>
+              <p class="kp-bench__hint">Less time is better</p>
+            </div>
+            <ul class="kp-bench__rows">
+              <li class="is-koppu" style="--v:.163"><span>Koppu</span><b>20 ms</b><span class="kp-bench__bar"><i></i></span></li>
+              <li style="--v:.789"><span>nextExplorer</span><b>97 ms</b><span class="kp-bench__bar"><i></i></span></li>
+              <li style="--v:1"><span>FileBrowser Quantum</span><b>123 ms</b><span class="kp-bench__bar"><i></i></span></li>
+            </ul>
+          </div>
+          <div class="ui kp kp-bench">
+            <div class="kp-bench__head">
+              <p class="kp-bench__title">Memory after the tests</p>
+              <p class="kp-bench__hint">Less memory is better</p>
+            </div>
+            <ul class="kp-bench__rows">
+              <li class="is-koppu" style="--v:.046"><span>Koppu</span><b>10 MB</b><span class="kp-bench__bar"><i></i></span></li>
+              <li style="--v:.323"><span>FileBrowser Quantum</span><b>70 MB</b><span class="kp-bench__bar"><i></i></span></li>
+              <li style="--v:.618"><span>Cloudreve, idle</span><b>134 MB</b><span class="kp-bench__bar"><i></i></span></li>
+              <li style="--v:1"><span>nextExplorer</span><b>217 MB</b><span class="kp-bench__bar"><i></i></span></li>
+            </ul>
+          </div>
+          <div class="ui kp kp-bench">
+            <div class="kp-bench__head">
+              <p class="kp-bench__title">Download a large file</p>
+              <p class="kp-bench__hint">More speed is better</p>
+            </div>
+            <ul class="kp-bench__rows">
+              <li class="is-koppu" style="--v:1"><span>Koppu</span><b>7.4 GB/s</b><span class="kp-bench__bar"><i></i></span></li>
+              <li style="--v:.514"><span>FileBrowser Quantum</span><b>3.8 GB/s</b><span class="kp-bench__bar"><i></i></span></li>
+            </ul>
+          </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-surface" id="why-fast" style="--hm: 2" aria-labelledby="why-h">
+    <div class="wrap">
+      <div class="grid grid--top fill">
+        <div class="span-5 split-col">
+          <h2 id="why-h">Why Koppu is fast</h2>
+          <ul class="facts">
+            <li>Every file name is in memory, so search and folder sizes do not read the disk.</li>
+            <li>Linux reports each change, and Koppu reads only the folder that changed.</li>
+            <li>The kernel sends a download from the disk, with no copy in Koppu.</li>
+            <li>An upload goes in 4 parallel parts, each straight to its place in the file.</li>
+            <li>The page is small, and a long list keeps only the visible rows.</li>
+            <li>Koppu is one Go program with no database, so nothing else must start.</li>
+          </ul>
+          <p class="split-col__end"><a class="link" href="https://github.com/iamadhee/koppu">Read the source code</a></p>
+        </div>
+        <div class="frame frame--lit frame--fill span-6 start-7" role="img" aria-label="The path of a request. Your browser loads a 41.5 KB page and keeps 29 rows in the page for 100,000 files. Koppu keeps each name in memory, in 32 bytes plus the name, and uses 8 libraries. Linux reports changes with inotify and sends files with sendfile.">
+          <div class="kp kp-path">
+            <div class="kp-path__tile"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg><b>Your browser</b><span class="kp-path__chips"><span>41.5 KB page</span><span>29 rows for 100,000 files</span></span></div>
+            <div class="kp-path__tile kp-path__tile--core"><img src="favicon.svg" alt="" width="28" height="28" loading="lazy"><b>Koppu</b><span class="kp-path__chips"><span>32 bytes a name</span><span>8 libraries</span></span></div>
+            <div class="kp-path__tile"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><b>Linux and your disk</b><span class="kp-path__chips"><span>inotify</span><span>sendfile</span></span></div>
           </div>
         </div>
       </div>
@@ -429,7 +505,7 @@
           <a class="nav__logo" href="#top"><img src="favicon.svg" alt="" width="24" height="24" loading="lazy">Koppu</a>
           <p class="footer__lede">A fast file browser for your own server.</p>
         </div>
-        <div class="span-2 footer__col"><h3>Features</h3><ul><li><a href="#browse">Browse</a></li><li><a href="#features">Search and share</a></li><li><a href="#films">Films</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Features</h3><ul><li><a href="#speed">Speed</a></li><li><a href="#browse">Browse</a></li><li><a href="#features">Search and share</a></li><li><a href="#films">Films</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Setup</h3><ul><li><a href="#install">Docker</a></li><li><a href="#webdav">WebDAV</a></li><li><a href="#questions">Questions</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Project</h3><ul><li><a href="https://github.com/iamadhee/koppu">Source code</a></li><li><a href="https://github.com/iamadhee/koppu/releases">Releases</a></li><li><a href="https://github.com/iamadhee/koppu/blob/main/LICENSE">License</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Help</h3><ul><li><a href="https://github.com/iamadhee/koppu/blob/main/CONTRIBUTING.md">Contribute</a></li><li><a href="https://github.com/iamadhee/koppu/blob/main/SECURITY.md">Security</a></li><li><a href="https://github.com/iamadhee/koppu/issues">Issues</a></li></ul></div>
