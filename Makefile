@@ -1,6 +1,6 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: build web test e2e lint licenses release
+.PHONY: build web test e2e lint licenses release site
 
 build: web
 	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o bin/koppu ./cmd/koppu
@@ -36,3 +36,8 @@ release: web
 	done
 	rm bin/release/koppu
 	cd bin/release && (sha256sum *.tar.gz 2>/dev/null || shasum -a 256 *.tar.gz) > checksums.txt
+
+# Publish the website in site/ to Cloudflare Pages (koppu.adheeban.com), from the last commit.
+site:
+	rm -rf bin/site && mkdir -p bin/site && git archive HEAD site | tar -x -C bin/site
+	npx wrangler pages deploy bin/site/site --project-name koppu --branch main
